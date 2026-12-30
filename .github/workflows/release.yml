@@ -368,7 +368,6 @@ jobs:
           ls -lh docker-assets
 
       - name: Push Docker image to GHCR
-        continue-on-error: true
         run: |
           TAG="${{ steps.meta.outputs.tag }}"
           IMAGE_NAME="${{ steps.meta.outputs.image_name }}"

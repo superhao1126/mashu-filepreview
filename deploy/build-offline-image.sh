@@ -71,6 +71,9 @@ fi
 if [[ -n "${PREVIEW_IMAGE_SOURCE:-}" ]]; then
   BUILD_ARGS+=(--label "org.opencontainers.image.source=$PREVIEW_IMAGE_SOURCE")
 fi
+if docker buildx version >/dev/null 2>&1; then
+  BUILD_ARGS+=(--provenance=false --sbom=false)
+fi
 docker build \
   --platform "linux/$ARCH" \
   "${BUILD_ARGS[@]}" \

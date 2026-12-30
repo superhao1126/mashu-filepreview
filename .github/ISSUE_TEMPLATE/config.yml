@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: 在线演示体验
+    url: https://preview.rungos.cn/
+    about: 体验在线多格式文件预览能力
+  - name: 安全漏洞私密上报
+    url: https://github.com/superhao1126/mashu-filepreview/security/advisories/new
+    about: 请勿在公开 Issue 中披露安全漏洞

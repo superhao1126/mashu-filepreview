@@ -1,0 +1,15 @@
+{
+  "host": "127.0.0.1",
+  "port": 7788,
+  "data_dir": "./data",
+  "app_key": "",
+  "app_secret": "",
+  "source_hosts": [],
+  "url_aes_key": "",
+  "log_level": "info",
+  "log_format": "text",
+  "log_dir": "",
+  "cache_ttl_days": 30,
+  "cache_max_mb": 10240,
+  "cache_cleanup_minutes": 30
+}

@@ -1,0 +1,58 @@
+.failure-mode {
+  display: grid;
+  align-items: center;
+}
+
+.preview-failure {
+  align-self: center;
+  justify-self: center;
+  box-sizing: border-box;
+  width: min(34rem, calc(100% - 2rem));
+  margin: 1rem 0;
+  padding: clamp(1.25rem, 5vw, 2.25rem);
+  border: 1px solid var(--border, #dce2e8);
+  border-radius: 13px;
+  background: var(--bg, #fff);
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+.preview-failure-icon {
+  display: grid;
+  place-items: center;
+  width: 2.8rem;
+  height: 2.8rem;
+  margin: 0 auto .9rem;
+  border-radius: 50%;
+  color: #993e32;
+  background: #fceee9;
+  font-size: 1.4rem;
+  font-weight: 650;
+}
+
+html[data-theme="dark"] .preview-failure-icon {
+  color: #fac2b6;
+  background: #472c29;
+}
+
+.preview-failure h2,
+.preview-failure h4 {
+  margin: 0 0 .65rem;
+  font-size: clamp(1.15rem, 2vw, 1.4rem);
+  line-height: 1.4;
+}
+
+.preview-failure-reason {
+  margin: 0;
+  color: var(--ink, #25323f);
+  font-size: 1rem;
+  line-height: 1.7;
+  font-weight: 550;
+}
+
+.preview-failure-hint {
+  margin: .45rem 0 0;
+  color: var(--muted, #596675);
+  font-size: .9rem;
+  line-height: 1.6;
+}

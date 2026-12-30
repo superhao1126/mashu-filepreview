@@ -1,0 +1,65 @@
+THIRD-PARTY SOFTWARE NOTICES AND SOURCE CODE OFFER
+==================================================
+
+This distribution of file-preview (mashu preview service) may bundle or invoke
+the following unmodified third-party open-source runtime components as separate
+executables or static assets. Each component remains governed by its own
+license; nothing in this distribution modifies the rights granted by those
+licenses.
+
+1. GNU LibreDWG (dwg2dxf)
+   - Version: 0.15
+   - License: GNU General Public License v3.0 or later (GPL-3.0-or-later)
+   - License text: cad/COPYING (or /app/cad/COPYING in Docker images)
+   - How it is used: Invoked as an external standalone command-line process
+     (dwg2dxf / dwg2dxf.exe) to convert DWG drawings into DXF; not linked into
+     the file-preview Go binary.
+   - Corresponding Source Code:
+     * Official upstream tarball:
+       https://github.com/LibreDWG/libredwg/releases/download/0.15/libredwg-0.15.tar.xz
+     * GitHub Release archive:
+       Included alongside the release assets on GitHub Releases as
+       libredwg-0.15.tar.xz (or downloadable from the release page).
+     * Build instructions:
+       See scripts/fetch_cad.py and deploy/Dockerfile in the project repository.
+
+2. Poppler (pdftoppm) & poppler-data
+   - License: GNU General Public License v2.0 / v3.0 (GPL-2.0-or-later / GPL-3.0-or-later)
+   - License text: poppler/LICENSE.txt (when bundled) or Debian/upstream notices
+   - How it is used: Invoked as an external standalone command-line process
+     (pdftoppm / pdftoppm.exe) for PDF-to-image stream rendering.
+   - Corresponding Source Code:
+     * Upstream Poppler: https://poppler.freedesktop.org/ / https://gitlab.freedesktop.org/poppler/poppler
+     * Windows builds: https://github.com/oschwartz10612/poppler-windows
+     * Linux Debian Bullseye builds: https://archive.debian.org/debian/pool/main/p/poppler/
+
+3. LibreOffice (bundled in full offline packages & Docker images)
+   - License: Mozilla Public License 2.0 (MPL-2.0) and third-party licenses
+   - How it is used: Invoked as an external headless process (soffice) to
+     convert Office/WPS/ODF documents to PDF.
+   - Source Code: https://www.libreoffice.org/about-us/source-code/
+
+4. PDF.js (pdfjs-dist)
+   - License: Apache License 2.0 (Apache-2.0)
+   - License text: pdfjs/LICENSE (or /app/pdfjs/LICENSE in Docker images)
+   - Upstream: https://github.com/mozilla/pdf.js
+
+5. Noto CJK / WenQuanYi Zen Hei Fonts (when bundled on Linux/Docker)
+   - License: SIL Open Font License 1.1 (OFL-1.1) / GPL-2.0 with font exception
+   - License text: fonts/ directory or /usr/share/doc/fonts-* in Docker images
+
+6. QPDF (qpdf, included in Docker images or optionally installed on host)
+   - License: Apache License 2.0 (Apache-2.0)
+   - How it is used: Invoked as an external standalone command-line process
+     (qpdf --linearize) to optimize large PDFs into Fast Web View layout.
+   - Upstream: https://github.com/qpdf/qpdf
+
+WRITTEN OFFER FOR CORRESPONDING SOURCE CODE (GPLv2 / GPLv3 Section 6)
+---------------------------------------------------------------------
+For any GPL-licensed binary included in this distribution (including GNU
+LibreDWG dwg2dxf and Poppler pdftoppm), you may obtain the complete
+corresponding machine-readable source code directly from the release page or
+upstream URLs listed above, or by contacting the distributor who provided this
+package. This offer is valid for at least three (3) years from the date of
+distribution, for a charge no more than the cost of physically performing
+source distribution.

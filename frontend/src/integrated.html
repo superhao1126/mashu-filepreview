@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>文件预览接入说明</title>
+  <link rel="stylesheet" href="/assets/upload.css">
+</head>
+<body>
+<main class="integration">
+  <h1>文件预览接入说明</h1>
+  <p>部署后，推荐直接打开交互式<a href="/docs"><strong>在线调试台</strong>（<code>/docs</code>）</a>进行接口联调，并自动生成 Java / Spring / Go / Python / Node.js / PHP / C# / cURL 对接代码。</p>
+  <p>接口调用凭证（<code>AppKey</code> 与 <code>AppSecret</code>）可通过服务端的 <code>config.json</code> 或环境变量 <code>PREVIEW_APP_KEY</code> / <code>PREVIEW_APP_SECRET</code> 配置（未配置时启动会自动生成临时凭证）。所有对外接入均由<strong>业务后端</strong>携带 <code>X-App-Key</code> 与 <code>X-App-Secret</code> 请求头换取短时预览链接（<code>preview_url</code>），再把短时链接交给前端打开或嵌入 <code>&lt;iframe&gt;</code>，确保 <code>AppSecret</code> 永不暴露给浏览器。</p>
+
+  <h2>支持的文件格式</h2>
+  <table>
+    <thead><tr><th>类别</th><th>扩展名</th><th>预览方式</th></tr></thead>
+    <tbody>
+      <tr>
+        <td>Office / WPS / ODF 文档与演示</td>
+        <td><code>.doc</code> <code>.dot</code> <code>.docx</code> <code>.docm</code> <code>.dotx</code> <code>.ppt</code> <code>.pot</code> <code>.pptx</code> <code>.pptm</code> <code>.potx</code> <code>.wps</code> <code>.wpt</code> <code>.dps</code> <code>.dpt</code> <code>.odt</code> <code>.odp</code> <code>.ott</code> <code>.otp</code> <code>.fodt</code> <code>.fodp</code> <code>.rtf</code> <code>.wmf</code> <code>.emf</code></td>
+        <td>内置 LibreOffice 禁用宏转 PDF，由同源 PDF.js 分页渲染（含目录、缩略图、全文搜索、旋转）</td>
+      </tr>
+      <tr>
+        <td>电子表格</td>
+        <td><code>.xlsx</code> <code>.xlsm</code> <code>.xltx</code> <code>.xls</code> <code>.xlt</code> <code>.et</code> <code>.ett</code> <code>.ods</code> <code>.ots</code> <code>.fods</code> <code>.csv</code> <code>.tsv</code></td>
+        <td>只读单元格网格，支持合并单元格、冻结窗格、单元格详情复制与表内搜索</td>
+      </tr>
+      <tr>
+        <td>版式文档</td>
+        <td><code>.pdf</code> <code>.ofd</code></td>
+        <td>PDF 原样提供给 PDF.js；GB/T 33190 OFD 纯 Go 解析为矢量 SVG 分页渲染（含签章印章）</td>
+      </tr>
+      <tr>
+        <td>图片</td>
+        <td><code>.jpg</code> <code>.jpeg</code> <code>.png</code> <code>.gif</code> <code>.webp</code> <code>.bmp</code> <code>.tif</code> <code>.tiff</code> <code>.ico</code> <code>.tga</code> <code>.svg</code></td>
+        <td>滚轮缩放、拖拽平移、双击 1:1、旋转镜像；多页 TIFF 逐页翻页；SVG 服务端安全净化渲染</td>
+      </tr>
+      <tr>
+        <td>纯文本、配置与源码</td>
+        <td><code>.txt</code> <code>.log</code> <code>.md</code> <code>.json</code> <code>.xml</code> <code>.yaml</code> <code>.yml</code> <code>.ini</code> <code>.conf</code> <code>.properties</code> <code>.toml</code> <code>.sql</code> 及常见源码（<code>.go</code> <code>.java</code> <code>.js</code> <code>.ts</code> <code>.py</code> <code>.vue</code> <code>.html</code> <code>.css</code> <code>.c</code> <code>.cpp</code> <code>.rs</code> 等）</td>
+        <td>自动识别 UTF-8 / UTF-16 / GB18030(GBK)；支持语法高亮、Markdown 渲染、JSON 格式化、页内搜索与复制</td>
+      </tr>
+      <tr>
+        <td>压缩包</td>
+        <td><code>.zip</code> <code>.jar</code> <code>.tar</code> <code>.gz</code> <code>.gzip</code> <code>.tgz</code> <code>.7z</code> <code>.rar</code></td>
+        <td>目录树浏览、搜索过滤，并可点击包内受支持子文件在线预览（最多 3 层嵌套）</td>
+      </tr>
+      <tr>
+        <td>邮件</td>
+        <td><code>.eml</code> <code>.msg</code></td>
+        <td>解析邮件头、白名单安全 HTML 正文、内联 CID 图片，支持附件同权限在线预览</td>
+      </tr>
+      <tr>
+        <td>思维导图与流程图</td>
+        <td><code>.xmind</code> <code>.drawio</code> <code>.bpmn</code></td>
+        <td>交互式矢量 SVG 缩放拖拽、多画布切换、节点折叠与大纲视图</td>
+      </tr>
+      <tr>
+        <td>电子书</td>
+        <td><code>.epub</code></td>
+        <td>封面元数据、目录导航、安全章节阅读、内嵌图片与字号调整</td>
+      </tr>
+      <tr>
+        <td>音视频</td>
+        <td><code>.mp3</code> <code>.wav</code> <code>.m4a</code> <code>.mp4</code> <code>.webm</code></td>
+        <td>纯 Go 容器校验后原生播放，支持 HTTP Range（206）分段缓冲、拖动、倍速与画中画</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <h2>鉴权方式（企业专属 AppKey + AppSecret）</h2>
+  <p>调用 <code>/api/v1/*</code> 与 <code>/metrics</code> 接口时，在 HTTP 请求头携带服务端配置的 <code>AppKey</code> 与 <code>AppSecret</code>（也兼容标准 <code>Authorization: Basic base64(appKey:appSecret)</code>）：</p>
+  <pre><code>X-App-Key: fp_xxxxxxxxxxxxxxxx
+X-App-Secret: &lt;64位企业密钥&gt;</code></pre>
+
+  <h2>方式一：通过文件 URL 换取短时预览链接（推荐）</h2>
+  <p>业务后端调用 <code>POST /api/v1/previews/url</code>，传入源文件地址（HTTP / HTTPS / FTP，支持原链、Base64 或 AES 密文）及附加参数，服务下载并入队后立即返回带短时凭证（默认 15 分钟）的 <code>preview_url</code>。将服务地址与 <code>preview_url</code> 拼接后交给前端打开或嵌入 <code>&lt;iframe&gt;</code>，预览页会自动等待后台转换完成。</p>
+  <pre><code>POST /api/v1/previews/url
+X-App-Key: fp_xxxxxxxxxxxxxxxx
+X-App-Secret: &lt;64位企业密钥&gt;
+Content-Type: application/json
+
+{
+  "url": "https://files.example.com/download?id=123",
+  "filename": "合同.docx",
+  "page": 2,
+  "highlightall": "合同",
+  "watermark": "张三 内部资料"
+}</code></pre>
+  <p>新建或强制刷新返回 <code>202</code>，命中缓存复用返回 <code>200</code>。支持的全部 JSON 字段见下表：</p>
+  <table>
+    <thead><tr><th>字段</th><th>类型</th><th>作用</th></tr></thead>
+    <tbody>
+      <tr><td><code>url</code></td><td>string</td><td>必填。HTTP/HTTPS/FTP 源文件地址（支持原文、Base64，或配合 <code>encryption="aes"</code> 传密文；FTP/Basic 认证参数可直接附在源 URL 查询参数中）</td></tr>
+      <tr><td><code>filename</code></td><td>string</td><td>带扩展名的文件名（源 URL 无后缀时建议填写）</td></tr>
+      <tr><td><code>filePassword</code></td><td>string</td><td>PDF 或 ECMA-376 加密 OOXML（DOCX/XLSX/PPTX 等）的打开密码，不落库</td></tr>
+      <tr><td><code>page</code></td><td>int</td><td>从 1 开始定位：PDF / OFD / 多页 TIFF 页码、表格可见工作表序号、导图/流程图画布或 EPUB 章节</td></tr>
+      <tr><td><code>highlightall</code></td><td>string</td><td>在文本层、表格、OFD、纯文本/源码、邮件、导图或 EPUB 中高亮匹配词</td></tr>
+      <tr><td><code>watermark</code></td><td>string</td><td>防篡改签名水印文字（签入短时 <code>grant</code>，修改 URL 无法移除或伪造，并自动继承至压缩包子文件与邮件附件）</td></tr>
+      <tr><td><code>forceUpdatedCache</code></td><td>bool</td><td>设为 <code>true</code> 时强制重新拉取并重新生成已就绪缓存</td></tr>
+      <tr><td><code>usePasswordCache</code></td><td>bool</td><td>按权限范围和源文件内容短时记住密码（15 分钟，进程重启失效）</td></tr>
+      <tr><td><code>encryption</code></td><td>string</td><td>传 <code>"aes"</code> 时使用服务端 <code>url_aes_key</code> 解密 <code>url</code>（AES-ECB / PKCS#7 / Base64）</td></tr>
+      <tr><td><code>kkagent</code></td><td>bool</td><td>兼容参数；本服务默认服务端拉取、同源提供预览，源文件无需开放 CORS</td></tr>
+    </tbody>
+  </table>
+
+  <h2>方式二：上传文件流并签发短时嵌入链接</h2>
+  <p>适合无下载地址的私有文件：后端先 <code>POST /api/v1/previews</code>（<code>multipart/form-data</code>，字段名 <code>file</code>）上传拿到 <code>id</code>，再调用 <code>POST /api/v1/previews/{id}/embed</code>（可选传 JSON Body <code>{"watermark":"张三 内部资料"}</code> 签入防篡改水印）获取相对预览地址 <code>url</code> 和过期时间 <code>expires_at</code>。</p>
+  <pre><code>curl -fsS -H "X-App-Key: $APP_KEY" -H "X-App-Secret: $APP_SECRET" \
+  -F "file=@./合同.docx" http://127.0.0.1:7788/api/v1/previews
+
+curl -fsS -X POST -H "X-App-Key: $APP_KEY" -H "X-App-Secret: $APP_SECRET" \
+  -H "Content-Type: application/json" -d '{"watermark":"张三 内部资料"}' \
+  http://127.0.0.1:7788/api/v1/previews/&lt;任务ID&gt;/embed</code></pre>
+
+  <h2>子文件预览、产物读取与运维监控</h2>
+  <ul>
+    <li><code>POST /api/v1/previews/{id}/entries/preview</code>：提取已就绪压缩包内子文件或邮件附件并创建子预览（继承父任务权限范围）。</li>
+    <li><code>GET /api/v1/previews/{id}/artifact</code>：读取就绪产物，支持 HTTP Range（<code>206</code> / <code>HEAD</code>）；音视频支持浏览器携带短时 <code>?grant=pv1...</code> 流式缓冲。</li>
+    <li><code>GET /api/v1/stats</code> / <code>GET /metrics</code>：受 <code>X-App-Key</code> + <code>X-App-Secret</code> 鉴权的 JSON 状态快照与 Prometheus 指标。</li>
+  </ul>
+
+  <h2>部署配置要点</h2>
+  <pre><code>{
+  "host": "0.0.0.0",
+  "port": 7788,
+  "data_dir": "./data",
+  "source_hosts": ["files.example.com", "192.168.1.20"],
+  "url_aes_key": "1234567890123456",
+  "frame_origins": ["https://business.example.com"],
+  "log_level": "info",
+  "log_format": "text",
+  "cache_ttl_days": 30,
+  "cache_max_mb": 10240,
+  "cache_cleanup_minutes": 30
+}</code></pre>
+  <p>支持通过 <code>.env</code> 或环境变量覆盖上述配置（如 <code>PREVIEW_SOURCE_HOSTS</code>、<code>PREVIEW_FRAME_ORIGINS</code>、<code>PREVIEW_URL_AES_KEY</code>、<code>PREVIEW_CACHE_MAX_MB</code>）。代理访问日志请对 <code>X-App-Secret</code>、<code>grant</code> 与签名下载链接参数脱敏。</p>
+</main>
+</body>
+</html>

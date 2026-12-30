@@ -1,0 +1,56 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - main
+      - dev
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Go & Frontend Checks
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v6
+        with:
+          version: 12.23.0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+          cache: pnpm
+          cache-dependency-path: frontend/pnpm-lock.yaml
+
+      - name: Install frontend dependencies
+        run: pnpm --dir frontend install --frozen-lockfile --no-optional --ignore-scripts
+
+      - name: Frontend syntax check
+        run: pnpm --dir frontend run check
+
+      - name: Go vet
+        run: go vet ./...
+
+      - name: Go test (race)
+        run: go test -race ./...
+
+      - name: Verify cross-platform build (CGO_ENABLED=0)
+        run: |
+          CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build ./backend/cmd/file-preview
+          CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build ./backend/cmd/file-preview
+          CGO_ENABLED=0 GOOS=darwin GOARCH=arm64 go build ./backend/cmd/file-preview

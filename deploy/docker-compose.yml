@@ -1,0 +1,52 @@
+services:
+  file-preview:
+    # Option 1 (recommended): pull prebuilt image from GHCR or load offline release tarball.
+    # image: ghcr.io/superhao1126/mashu-filepreview:latest
+    image: file-preview:linux-amd64
+    # Option 2: build directly from source (uncomment `build` below and run `docker compose up -d --build`).
+    # build:
+    #   context: ..
+    #   dockerfile: Dockerfile
+    container_name: file-preview
+    restart: unless-stopped
+
+    ports:
+      # Production recommended: bind loopback only and terminate HTTPS with deploy/nginx/file-preview.conf.
+      # For direct LAN/test access without Nginx, change to "7788:7788".
+      - "127.0.0.1:7788:7788"
+
+    environment:
+      PREVIEW_LISTEN: "0.0.0.0:7788"
+      # Production recommended: set fixed API credentials so short-lived preview grants and caches stay consistent across restarts.
+      # If left unset, an ephemeral AppKey/AppSecret pair is generated on each startup and logged to stdout.
+      # PREVIEW_APP_KEY: "fp_change_me"
+      # PREVIEW_APP_SECRET: "change_me_to_a_long_random_secret"
+      # Concurrency: 1 worker ~= 2G memory limit; raise mem_limit to 4g-8g if setting PREVIEW_WORKERS=2..4.
+      # PREVIEW_WORKERS: "2"
+      # Optional: restrict remote download sources or set allowed iframe parent origins.
+      # PREVIEW_SOURCE_HOSTS: "files.internal.local 10.0.0.10"
+      # PREVIEW_FRAME_ORIGINS: "https://oa.example.com"
+
+    volumes:
+      # Optional: mount a custom config.json (read-only).
+      # - ./config.json:/app/config.json:ro
+      # Must be a local persistent disk/volume (SQLite + preview.lock; never share across replicas or NFS).
+      # Container runs as non-root user `preview`; Docker named volume avoids host UID/permission issues.
+      - preview-data:/app/data
+
+    # Cap container memory so a malformed document cannot exhaust host RAM.
+    mem_limit: 2g
+    healthcheck:
+      test: ["CMD", "/app/file-preview", "-healthcheck", "-config", "/app/config.json"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    logging:
+      driver: json-file
+      options:
+        max-size: "20m"
+        max-file: "5"
+
+volumes:
+  preview-data:

@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  macOS launchd template for persistent background execution.
+  Adjust /opt/file-preview to your actual extracted offline bundle path, copy to
+  ~/Library/LaunchAgents/io.mashu.file-preview.plist (or /Library/LaunchDaemons/),
+  and load with:
+    launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/io.mashu.file-preview.plist
+-->
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>io.mashu.file-preview</string>
+
+  <key>WorkingDirectory</key>
+  <string>/opt/file-preview</string>
+
+  <key>ProgramArguments</key>
+  <array>
+    <string>/opt/file-preview/file-preview</string>
+    <string>-config</string>
+    <string>/opt/file-preview/config.json</string>
+  </array>
+
+  <key>RunAtLoad</key>
+  <true/>
+
+  <key>KeepAlive</key>
+  <dict>
+    <key>SuccessfulExit</key>
+    <false/>
+  </dict>
+
+  <key>StandardOutPath</key>
+  <string>/opt/file-preview/data/logs/launchd-stdout.log</string>
+
+  <key>StandardErrorPath</key>
+  <string>/opt/file-preview/data/logs/launchd-stderr.log</string>
+</dict>
+</plist>

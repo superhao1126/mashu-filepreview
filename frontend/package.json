@@ -1,0 +1,11 @@
+{
+  "name": "file-preview-assets",
+  "private": true,
+  "packageManager": "pnpm@12.23.0",
+  "scripts": {
+    "check": "node --check src/assets/viewer.mjs && node --check src/assets/pdf-viewer.mjs && node --check src/assets/image-stream.mjs && node --check src/assets/cad.mjs && node --check src/assets/workbook.mjs && node --check src/assets/archive.mjs && node --check src/assets/rich-dom.mjs && node --check src/assets/ofd.mjs && node --check src/assets/email.mjs && node --check src/assets/mindmap.mjs && node --check src/assets/diagram.mjs && node --check src/assets/epub.mjs && node --check src/assets/media.mjs && node --check src/assets/markdown.mjs && node --check src/assets/code.mjs && node --check src/assets/upload.mjs && node --check src/assets/theme.js && node --check src/assets/preview-errors.mjs"
+  },
+  "dependencies": {
+    "pdfjs-dist": "6.5.438"
+  }
+}

@@ -1,0 +1,1596 @@
+openapi: 3.0.3
+info:
+  title: mashu-filepreview API
+  version: 1.0.0
+  contact:
+    name: mashu-filepreview 项目
+    url: https://github.com/superhao1126/mashu-filepreview
+  description: |
+    文件预览服务的业务接入与运维接口。
+
+    1. 有下载地址时，业务后端调用 `POST /api/v1/previews/url`，从响应取得短时 `preview_url`。
+    2. 只有本地文件时，先 multipart 上传，再使用任务 ID 调用 `POST /api/v1/previews/{id}/embed`，从响应取得短时 `url`。
+    3. 用预览服务的 origin 拼接相对链接，交给浏览器直接打开或嵌入 iframe。预览页会自动等待任务转换。
+
+    使用服务端配置的 AppKey / AppSecret（`PREVIEW_APP_KEY` / `PREVIEW_APP_SECRET` 或 `config.json`）进行认证。业务后端保管 AppSecret，前端只使用短时预览链接。示例均为占位值。
+servers:
+  - url: http://127.0.0.1:7788
+    description: 本地默认地址。调试其他部署时替换为对应服务地址。
+tags:
+  - name: 健康与监控
+    description: 服务健康探测、运行统计与 Prometheus 指标。
+  - name: 浏览器集成
+    description: 创建可打开或嵌入的短时链接，以及预览页和兼容入口。
+  - name: 预览内容
+    description: 读取已就绪任务的产物、单页图片和响应头。
+  - name: 预览任务
+    description: 创建与查询异步任务、切换表格模式、预览压缩包条目或邮件附件。
+security:
+  - {AppKey: [], AppSecret: []}
+  - {AppBasic: []}
+paths:
+  /api/v1/previews:
+    post:
+      tags:
+        - 预览任务
+      operationId: uploadPreview
+      summary: 上传文件并创建预览任务
+      description: 通过 multipart/form-data 上传一个文件。成功后使用返回的 id 查询任务或签发预览链接。
+      parameters:
+        - name: officePreviewType
+          in: query
+          description: 指定预览视图。表格默认 grid，PDF 和支持的 Office 文档可选 image。
+          required: false
+          schema: {$ref: '#/components/schemas/PreviewModeInput'}
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema: {$ref: '#/components/schemas/UploadPreviewRequest'}
+      responses:
+        '200':
+          description: 复用已有任务，包括进行中的任务。示例为已就绪缓存。
+          headers:
+            Location: {$ref: '#/components/headers/StatusLocation'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PreviewTask'}
+              example:
+                id: 403db6a128f24f57b18a24b9bb4ed218
+                name: 合同.pdf
+                format: pdf
+                kind: pdf
+                mode: pdf
+                status: ready
+                status_url: /api/v1/previews/403db6a128f24f57b18a24b9bb4ed218
+                preview_url: /preview/403db6a128f24f57b18a24b9bb4ed218
+                updated_at: '2026-11-30T01:00:00Z'
+                artifact_url: /api/v1/previews/403db6a128f24f57b18a24b9bb4ed218/artifact
+        '202':
+          description: 创建或重试任务。
+          headers:
+            Location: {$ref: '#/components/headers/StatusLocation'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PreviewTask'}
+              example:
+                id: 403db6a128f24f57b18a24b9bb4ed218
+                name: 合同.pdf
+                format: pdf
+                kind: pdf
+                mode: pdf
+                status: waiting
+                status_url: /api/v1/previews/403db6a128f24f57b18a24b9bb4ed218
+                preview_url: /preview/403db6a128f24f57b18a24b9bb4ed218
+                updated_at: '2026-11-30T01:00:00Z'
+        '400':
+          description: 上传表单、预览模式或文件内容无效（multipart_required / expected_one_file / invalid_file_field / empty_file / invalid_preview_mode
+            / file_password_invalid / archive_encrypted / archive_unsafe_path）。
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Error'}
+              examples:
+                multipart_required:
+                  value: {error: multipart_required}
+                expected_one_file:
+                  value: {error: expected_one_file}
+                invalid_file_field:
+                  value: {error: invalid_file_field}
+                empty_file:
+                  value: {error: empty_file}
+                invalid_preview_mode:
+                  value: {error: invalid_preview_mode}
+                file_password_invalid:
+                  value: {error: file_password_invalid}
+                archive_encrypted:
+                  value: {error: archive_encrypted}
+                archive_unsafe_path:
+                  value: {error: archive_unsafe_path}
+        '401': {$ref: '#/components/responses/AuthorizationRequired'}
+        '413': {$ref: '#/components/responses/SourceTooLarge'}
+        '415': {$ref: '#/components/responses/UnsupportedFormat'}
+        '500': {$ref: '#/components/responses/InternalError'}
+        '503': {$ref: '#/components/responses/ServiceBusy'}
+  /api/v1/previews/url:
+    post:
+      tags:
+        - 预览任务
+      operationId: createPreviewFromURL
+      summary: 通过源文件链接创建预览任务
+      description: |
+        服务端下载文件后提交异步预览。将响应中的 preview_url 与预览服务地址拼接，即可交给浏览器打开。
+        源地址由服务端的 source_hosts 规则控制。可访问的内网源需由部署方明确配置。请求不会转发浏览器 Cookie。
+        如使用受保护的源地址，优先传业务系统签发的短时下载链接。兼容源 URL 的 basic.name、basic.pass 以及 FTP 的 ftp.username、ftp.password、ftp.control.port、ftp.control.encoding。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/SourcePreviewRequest'}
+            example: {url: 'https://files.example.com/contracts/demo.pdf', filename: 合同.pdf, page: 2, watermark: 内部资料}
+      responses:
+        '200':
+          description: 复用已有任务，包括进行中的任务。示例为已就绪缓存。
+          headers:
+            Location: {$ref: '#/components/headers/StatusLocation'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/SignedPreviewTask'}
+              example:
+                id: 403db6a128f24f57b18a24b9bb4ed218
+                name: 合同.pdf
+                format: pdf
+                kind: pdf
+                mode: pdf
+                status: ready
+                status_url: /api/v1/previews/403db6a128f24f57b18a24b9bb4ed218
+                preview_url: /preview/403db6a128f24f57b18a24b9bb4ed218?grant=pv1.EXAMPLE
+                updated_at: '2026-11-30T01:00:00Z'
+                artifact_url: /api/v1/previews/403db6a128f24f57b18a24b9bb4ed218/artifact
+                expires_at: '2026-11-30T01:15:00Z'
+        '202':
+          description: 创建任务、重试或强制刷新已就绪缓存。
+          headers:
+            Location: {$ref: '#/components/headers/StatusLocation'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/SignedPreviewTask'}
+              example:
+                id: 403db6a128f24f57b18a24b9bb4ed218
+                name: 合同.pdf
+                format: pdf
+                kind: pdf
+                mode: pdf
+                status: waiting
+                status_url: /api/v1/previews/403db6a128f24f57b18a24b9bb4ed218
+                preview_url: /preview/403db6a128f24f57b18a24b9bb4ed218?grant=pv1.EXAMPLE
+                updated_at: '2026-11-30T01:00:00Z'
+                expires_at: '2026-11-30T01:15:00Z'
+        '400':
+          description: 源链接、请求参数或文件内容无效（invalid_source_request / invalid_source_url / invalid_source_filename / empty_file / file_password_invalid
+            / archive_encrypted / archive_unsafe_path）。
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Error'}
+              examples:
+                invalid_source_request:
+                  value: {error: invalid_source_request}
+                invalid_source_url:
+                  value: {error: invalid_source_url}
+                invalid_source_filename:
+                  value: {error: invalid_source_filename}
+                empty_file:
+                  value: {error: empty_file}
+                file_password_invalid:
+                  value: {error: file_password_invalid}
+                archive_encrypted:
+                  value: {error: archive_encrypted}
+                archive_unsafe_path:
+                  value: {error: archive_unsafe_path}
+        '401': {$ref: '#/components/responses/AuthorizationRequired'}
+        '403':
+          description: 目标源站未获服务配置允许（source_host_forbidden）。
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Error'}
+              example: {error: source_host_forbidden}
+        '413': {$ref: '#/components/responses/SourceTooLarge'}
+        '415': {$ref: '#/components/responses/UnsupportedFormat'}
+        '500': {$ref: '#/components/responses/InternalError'}
+        '502':
+          description: 源站连接失败或源站返回非 200（source_download_failed）。
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Error'}
+              examples:
+                connectionError:
+                  value: {error: source_download_failed}
+                originNotFound:
+                  value: {error: source_download_failed, source_status: 404, message: 未找到源文件（HTTP 404）, hint: 请检查文件是否已移动、删除或链接已失效}
+        '503': {$ref: '#/components/responses/ServiceBusy'}
+        '504':
+          description: 从源站下载文件超时（source_download_timeout）。
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Error'}
+              example: {error: source_download_timeout}
+  /api/v1/previews/{id}:
+    parameters:
+      - {$ref: '#/components/parameters/PreviewId'}
+    get:
+      tags:
+        - 预览任务
+      operationId: getPreviewStatus
+      summary: 查询预览任务状态
+      description: 轮询至 ready 或 failed。ready 时可用同一应用凭证或该任务的 Bearer 短时凭证读取 artifact_url。
+      security:
+        - {AppKey: [], AppSecret: []}
+        - {AppBasic: []}
+        - {PreviewBearer: []}
+      responses:
+        '200':
+          description: 任务状态。转换失败仍返回 HTTP 200，从 status 和 error_code 判断。
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PreviewTask'}
+              examples:
+                waiting:
+                  value:
+                    id: 403db6a128f24f57b18a24b9bb4ed218
+                    name: 合同.pdf
+                    format: pdf
+                    kind: pdf
+                    mode: pdf
+                    status: waiting
+                    status_url: /api/v1/previews/403db6a128f24f57b18a24b9bb4ed218
+                    preview_url: /preview/403db6a128f24f57b18a24b9bb4ed218
+                    updated_at: '2026-11-30T01:00:00Z'
+                ready:
+                  value:
+                    id: 403db6a128f24f57b18a24b9bb4ed218
+                    name: 合同.pdf
+                    format: pdf
+                    kind: pdf
+                    mode: pdf
+                    status: ready
+                    status_url: /api/v1/previews/403db6a128f24f57b18a24b9bb4ed218
+                    preview_url: /preview/403db6a128f24f57b18a24b9bb4ed218
+                    updated_at: '2026-11-30T01:00:00Z'
+                    artifact_url: /api/v1/previews/403db6a128f24f57b18a24b9bb4ed218/artifact
+                failed:
+                  value:
+                    id: 403db6a128f24f57b18a24b9bb4ed218
+                    name: 合同.pdf
+                    format: pdf
+                    kind: pdf
+                    mode: pdf
+                    status: failed
+                    status_url: /api/v1/previews/403db6a128f24f57b18a24b9bb4ed218
+                    preview_url: /preview/403db6a128f24f57b18a24b9bb4ed218
+                    updated_at: '2026-11-30T01:00:00Z'
+                    error_code: invalid_input
+        '401': {$ref: '#/components/responses/AuthorizationRequired'}
+        '404': {$ref: '#/components/responses/PreviewNotFound'}
+        '500': {$ref: '#/components/responses/InternalError'}
+    delete:
+      tags:
+        - 预览任务
+      operationId: deletePreview
+      summary: 删除单个预览任务与缓存
+      description: 仅限当前应用凭证（AppKey+AppSecret）删除本租户下的预览任务，原子移除 SQLite 记录、产物文件、归档源及加密临时源文件。删除后原 preview_url 立即返回 404。
+      responses:
+        '200':
+          description: 删除成功。
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [deleted, id, reclaimed_bytes]
+                properties:
+                  deleted: {type: boolean, example: true}
+                  id: {type: string, example: 403db6a128f24f57b18a24b9bb4ed218}
+                  reclaimed_bytes: {type: integer, format: int64, example: 102400}
+        '401': {$ref: '#/components/responses/AuthorizationRequired'}
+        '404': {$ref: '#/components/responses/PreviewNotFound'}
+        '500': {$ref: '#/components/responses/InternalError'}
+  /api/v1/previews/{id}/unlock:
+    parameters:
+      - {$ref: '#/components/parameters/PreviewId'}
+    post:
+      tags:
+        - 预览任务
+      operationId: unlockPreview
+      summary: 交互式输密解锁加密文件
+      description: '支持使用当前任务的 Bearer grant 或同租户应用凭证，对 status=failed 且 error_code 为 pdf_encrypted/office_encrypted/archive_encrypted 的任务提交密码重新解锁。密码仅在内存单次使用不落盘不打日志；连续错误 5 次触发 5 分钟冷却（429）；解锁成功继承原 grant 的水印/防泄密权限并立即删除临时加密源文件。'
+      security:
+        - {AppKey: [], AppSecret: []}
+        - {AppBasic: []}
+        - {PreviewBearer: []}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [password]
+              properties:
+                password: {type: string, format: password, minLength: 1, maxLength: 1024}
+              additionalProperties: false
+      responses:
+        '200':
+          description: 命中已有明文缓存并返回带 grant 的预览任务。
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/SignedPreviewTask'}
+        '202':
+          description: 已解密并入队转换，返回带 grant 的新预览任务。
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/SignedPreviewTask'}
+        '400':
+          description: 密码不正确或格式无效（file_password_invalid，附 remaining_attempts）。
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  error: {type: string, example: file_password_invalid}
+                  remaining_attempts: {type: integer, example: 4}
+        '401': {$ref: '#/components/responses/AuthorizationRequired'}
+        '404': {$ref: '#/components/responses/PreviewNotFound'}
+        '409':
+          description: 任务不处于等待输密状态（preview_not_locked）。
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Error'}
+              example: {error: preview_not_locked}
+        '410':
+          description: 加密源文件临时缓存已过期（locked_source_expired）。
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Error'}
+              example: {error: locked_source_expired}
+        '429':
+          description: 单任务连续密码错误超限，触发冷却限流（unlock_rate_limited）。
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  error: {type: string, example: unlock_rate_limited}
+                  retry_after: {type: integer, example: 300}
+        '500': {$ref: '#/components/responses/InternalError'}
+  /api/v1/cache/purge:
+    post:
+      tags:
+        - 运维监控
+      operationId: purgePreviewCache
+      summary: 批量清理当前租户预览缓存
+      description: 仅限当前应用凭证清理本租户下的已就绪（及可选失败）缓存记录与磁盘文件，不影响等待中或转换中的进行中任务。
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                olderThanSeconds: {type: integer, minimum: 0, description: '仅清理超过指定秒数未访问（或失败）的记录；省略或 0 表示清理全部可清理缓存。'}
+                includeFailed: {type: boolean, default: true, description: '是否同时清理 failed 记录及临时加密源文件。'}
+              additionalProperties: false
+      responses:
+        '200':
+          description: 清理完成。
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [deleted_jobs, reclaimed_bytes, remaining_jobs, remaining_bytes]
+                properties:
+                  deleted_jobs: {type: integer, example: 12}
+                  reclaimed_bytes: {type: integer, format: int64, example: 10485760}
+                  remaining_jobs: {type: integer, example: 0}
+                  remaining_bytes: {type: integer, format: int64, example: 0}
+        '400':
+          description: 清理参数无效（invalid_purge_request）。
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Error'}
+              example: {error: invalid_purge_request}
+        '401': {$ref: '#/components/responses/AuthorizationRequired'}
+        '500': {$ref: '#/components/responses/InternalError'}
+    parameters:
+      - {$ref: '#/components/parameters/PreviewId'}
+    post:
+      tags:
+        - 浏览器集成
+      operationId: createPreviewEmbedLink
+      summary: 签发短时预览链接
+      description: 可在任务等待或转换时签发。默认有效期 15 分钟，可在服务端配置。请求体可省略。拿到 url 后与服务地址拼接交给浏览器。
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/EmbedRequest'}
+            example: {watermark: 内部资料}
+      responses:
+        '200':
+          description: 签发成功。
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/EmbedLink'}
+              example: {url: '/preview/403db6a128f24f57b18a24b9bb4ed218?grant=pv1.EXAMPLE', expires_at: '2026-11-30T01:15:00Z'}
+        '400':
+          description: 请求 JSON、大小或水印无效（invalid_embed_request）。
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Error'}
+              example: {error: invalid_embed_request}
+        '401': {$ref: '#/components/responses/AuthorizationRequired'}
+        '404': {$ref: '#/components/responses/PreviewNotFound'}
+        '500': {$ref: '#/components/responses/InternalError'}
+  /api/v1/previews/{id}/mode:
+    parameters:
+      - {$ref: '#/components/parameters/PreviewId'}
+    post:
+      tags:
+        - 预览任务
+      operationId: switchPreviewMode
+      summary: 切换电子表格预览视图
+      description: 在已就绪且保留源文件的表格任务中切换 grid 或 pdf。以 available_modes 为准。图片流任务锁定。使用原任务 Bearer 凭证时，新链接继承水印、有效期不超过原凭证。
+      security:
+        - {AppKey: [], AppSecret: []}
+        - {AppBasic: []}
+        - {PreviewBearer: []}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/SwitchModeRequest'}
+            example: {mode: pdf}
+      responses:
+        '200':
+          description: 复用已有任务，包括进行中的任务。示例为已就绪缓存。
+          headers:
+            Location: {$ref: '#/components/headers/StatusLocation'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/SignedPreviewTask'}
+              example:
+                id: 403db6a128f24f57b18a24b9bb4ed218
+                name: 合同.pdf
+                format: pdf
+                kind: pdf
+                mode: pdf
+                status: ready
+                status_url: /api/v1/previews/403db6a128f24f57b18a24b9bb4ed218
+                preview_url: /preview/403db6a128f24f57b18a24b9bb4ed218?grant=pv1.EXAMPLE
+                updated_at: '2026-11-30T01:00:00Z'
+                artifact_url: /api/v1/previews/403db6a128f24f57b18a24b9bb4ed218/artifact
+                expires_at: '2026-11-30T01:15:00Z'
+        '202':
+          description: 已创建另一种视图的任务。
+          headers:
+            Location: {$ref: '#/components/headers/StatusLocation'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/SignedPreviewTask'}
+              example:
+                id: 403db6a128f24f57b18a24b9bb4ed218
+                name: 合同.pdf
+                format: pdf
+                kind: pdf
+                mode: pdf
+                status: waiting
+                status_url: /api/v1/previews/403db6a128f24f57b18a24b9bb4ed218
+                preview_url: /preview/403db6a128f24f57b18a24b9bb4ed218?grant=pv1.EXAMPLE
+                updated_at: '2026-11-30T01:00:00Z'
+                expires_at: '2026-11-30T01:15:00Z'
+        '400':
+          description: 请求体、水印或目标模式无效（invalid_preview_mode）。
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Error'}
+              example: {error: invalid_preview_mode}
+        '401': {$ref: '#/components/responses/AuthorizationRequired'}
+        '403':
+          description: 当前任务或目标模式不支持切换（mode_switch_not_allowed）。
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Error'}
+              example: {error: mode_switch_not_allowed}
+        '404': {$ref: '#/components/responses/PreviewNotFound'}
+        '409': {$ref: '#/components/responses/ArtifactUnavailable'}
+        '500': {$ref: '#/components/responses/InternalError'}
+        '503': {$ref: '#/components/responses/ServiceBusy'}
+  /api/v1/previews/{id}/entries/preview:
+    parameters:
+      - {$ref: '#/components/parameters/PreviewId'}
+    post:
+      tags:
+        - 预览任务
+      operationId: createEntryPreview
+      summary: 预览压缩包子文件或邮件附件
+      description: 传入已就绪的压缩包或邮件任务 ID，以及产物中对应的条目 path。可提供加密子文件的密码。使用父任务 Bearer 凭证时，子链接继承水印、有效期不超过父凭证。
+      security:
+        - {AppKey: [], AppSecret: []}
+        - {AppBasic: []}
+        - {PreviewBearer: []}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/EntryPreviewRequest'}
+            example: {path: 合同/附件.pdf}
+      responses:
+        '200':
+          description: 复用已有任务，包括进行中的任务。示例为已就绪缓存。
+          headers:
+            Location: {$ref: '#/components/headers/StatusLocation'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/SignedPreviewTask'}
+              example:
+                id: 403db6a128f24f57b18a24b9bb4ed218
+                name: 附件.pdf
+                format: pdf
+                kind: pdf
+                mode: pdf
+                status: ready
+                status_url: /api/v1/previews/403db6a128f24f57b18a24b9bb4ed218
+                preview_url: /preview/403db6a128f24f57b18a24b9bb4ed218?grant=pv1.EXAMPLE
+                updated_at: '2026-11-30T01:00:00Z'
+                artifact_url: /api/v1/previews/403db6a128f24f57b18a24b9bb4ed218/artifact
+                expires_at: '2026-11-30T01:15:00Z'
+        '202':
+          description: 已创建子文件预览任务。
+          headers:
+            Location: {$ref: '#/components/headers/StatusLocation'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/SignedPreviewTask'}
+              example:
+                id: 403db6a128f24f57b18a24b9bb4ed218
+                name: 附件.pdf
+                format: pdf
+                kind: pdf
+                mode: pdf
+                status: waiting
+                status_url: /api/v1/previews/403db6a128f24f57b18a24b9bb4ed218
+                preview_url: /preview/403db6a128f24f57b18a24b9bb4ed218?grant=pv1.EXAMPLE
+                updated_at: '2026-11-30T01:00:00Z'
+                expires_at: '2026-11-30T01:15:00Z'
+        '400':
+          description: 父任务类型、条目请求或文件内容无效（invalid_archive_request / file_password_invalid / archive_unsafe_path / archive_encrypted
+            / archive_too_deep / empty_file / invalid_input）。
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Error'}
+              examples:
+                invalid_archive_request:
+                  value: {error: invalid_archive_request}
+                file_password_invalid:
+                  value: {error: file_password_invalid}
+                archive_unsafe_path:
+                  value: {error: archive_unsafe_path}
+                archive_encrypted:
+                  value: {error: archive_encrypted}
+                archive_too_deep:
+                  value: {error: archive_too_deep}
+                empty_file:
+                  value: {error: empty_file}
+                invalid_input:
+                  value: {error: invalid_input}
+        '401': {$ref: '#/components/responses/AuthorizationRequired'}
+        '404':
+          description: 任务不存在、超出权限范围、凭证失效，或请求的内容不存在（preview_not_found / archive_entry_not_found）。
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Error'}
+              examples:
+                preview_not_found:
+                  value: {error: preview_not_found}
+                archive_entry_not_found:
+                  value: {error: archive_entry_not_found}
+        '409': {$ref: '#/components/responses/ArtifactUnavailable'}
+        '413':
+          description: 文件或解压数据超限（archive_too_large / upload_too_large）。
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Error'}
+              examples:
+                archive_too_large:
+                  value: {error: archive_too_large}
+                upload_too_large:
+                  value: {error: upload_too_large}
+        '415':
+          description: 条目格式不支持预览（archive_entry_unsupported）。
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Error'}
+              example: {error: archive_entry_unsupported}
+        '500': {$ref: '#/components/responses/InternalError'}
+        '503': {$ref: '#/components/responses/ServiceBusy'}
+        '504':
+          description: 提取或处理子文件超时（conversion_timeout）。
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Error'}
+              example: {error: conversion_timeout}
+  /api/v1/previews/{id}/artifact:
+    parameters:
+      - {$ref: '#/components/parameters/PreviewId'}
+      - {$ref: '#/components/parameters/Range'}
+    get:
+      tags:
+        - 预览内容
+      operationId: getPreviewArtifact
+      summary: 读取预览产物
+      description: 任务就绪后读取产物。图片流返回 JSON 清单，再按页读取图像。只有音视频允许在查询参数传 grant，以支持浏览器原生 audio/video 的 Range 请求。
+      security:
+        - {AppKey: [], AppSecret: []}
+        - {AppBasic: []}
+        - {PreviewBearer: []}
+        - {PreviewQuery: []}
+      responses:
+        '200':
+          description: 完整产物。实际 Content-Type 取决于任务类型。
+          headers:
+            Accept-Ranges: {$ref: '#/components/headers/AcceptRanges'}
+            Content-Disposition: {$ref: '#/components/headers/ContentDisposition'}
+            Content-Length: {$ref: '#/components/headers/ContentLength'}
+          content:
+            application/json:
+              schema:
+                anyOf:
+                  - {$ref: '#/components/schemas/ImageManifest'}
+                  - {$ref: '#/components/schemas/ArchiveTree'}
+                  - {type: object, additionalProperties: true, description: 其他结构化产物由 kind 决定，例如表格的 sheets、邮件的 attachments、OFD 的
+                      pages。}
+              examples:
+                imageManifest:
+                  summary: 图片流清单
+                  value:
+                    total_pages: 1
+                    rendered_pages: 1
+                    pages:
+                      - page: 1
+                        width: 1240
+                        height: 1754
+                        mime: image/jpeg
+                        size: 48214
+            text/plain:
+              schema: {type: string}
+              example: 示例文本
+            application/pdf:
+              schema: {type: string, format: binary}
+            image/jpeg:
+              schema: {type: string, format: binary}
+            image/png:
+              schema: {type: string, format: binary}
+            image/gif:
+              schema: {type: string, format: binary}
+            image/webp:
+              schema: {type: string, format: binary}
+            image/bmp:
+              schema: {type: string, format: binary}
+            image/svg+xml:
+              schema: {type: string, format: binary}
+            audio/mpeg:
+              schema: {type: string, format: binary}
+            audio/wav:
+              schema: {type: string, format: binary}
+            audio/mp4:
+              schema: {type: string, format: binary}
+            video/mp4:
+              schema: {type: string, format: binary}
+            video/webm:
+              schema: {type: string, format: binary}
+        '206':
+          description: 有效的 Range 对应的部分内容。单范围返回 Content-Range，多范围返回 multipart/byteranges。
+          headers:
+            Accept-Ranges: {$ref: '#/components/headers/AcceptRanges'}
+            Content-Disposition: {$ref: '#/components/headers/ContentDisposition'}
+            Content-Length: {$ref: '#/components/headers/ContentLength'}
+            Content-Range: {$ref: '#/components/headers/ContentRange'}
+          content:
+            application/json:
+              schema: {type: string, format: binary}
+            text/plain:
+              schema: {type: string, format: binary}
+            application/pdf:
+              schema: {type: string, format: binary}
+            image/jpeg:
+              schema: {type: string, format: binary}
+            image/png:
+              schema: {type: string, format: binary}
+            image/gif:
+              schema: {type: string, format: binary}
+            image/webp:
+              schema: {type: string, format: binary}
+            image/bmp:
+              schema: {type: string, format: binary}
+            image/svg+xml:
+              schema: {type: string, format: binary}
+            audio/mpeg:
+              schema: {type: string, format: binary}
+            audio/wav:
+              schema: {type: string, format: binary}
+            audio/mp4:
+              schema: {type: string, format: binary}
+            video/mp4:
+              schema: {type: string, format: binary}
+            video/webm:
+              schema: {type: string, format: binary}
+            multipart/byteranges:
+              schema: {type: string, format: binary}
+        '401': {$ref: '#/components/responses/AuthorizationRequired'}
+        '404': {$ref: '#/components/responses/PreviewNotFound'}
+        '409': {$ref: '#/components/responses/ArtifactUnavailable'}
+        '416':
+          description: 字节范围无效或不可满足。
+          headers:
+            Content-Range: {$ref: '#/components/headers/ContentRange'}
+          content:
+            text/plain:
+              schema: {type: string}
+        '500': {$ref: '#/components/responses/InternalError'}
+    head:
+      tags:
+        - 预览内容
+      operationId: headPreviewArtifact
+      summary: 读取预览产物响应头
+      description: 获取 Content-Type、大小与 Range 信息，不返回响应体。音视频可以用查询参数 grant。
+      security:
+        - {AppKey: [], AppSecret: []}
+        - {AppBasic: []}
+        - {PreviewBearer: []}
+        - {PreviewQuery: []}
+      responses:
+        '200':
+          description: 完整产物。实际 Content-Type 取决于任务类型。
+          headers:
+            Accept-Ranges: {$ref: '#/components/headers/AcceptRanges'}
+            Content-Disposition: {$ref: '#/components/headers/ContentDisposition'}
+            Content-Length: {$ref: '#/components/headers/ContentLength'}
+        '206':
+          description: 有效的 Range 对应的部分内容。单范围返回 Content-Range，多范围返回 multipart/byteranges。
+          headers:
+            Accept-Ranges: {$ref: '#/components/headers/AcceptRanges'}
+            Content-Disposition: {$ref: '#/components/headers/ContentDisposition'}
+            Content-Length: {$ref: '#/components/headers/ContentLength'}
+            Content-Range: {$ref: '#/components/headers/ContentRange'}
+        '401':
+          description: 缺少可用的认证凭证（authorization_required）。
+          headers:
+            WWW-Authenticate: {$ref: '#/components/headers/WwwAuthenticate'}
+        '404':
+          description: 任务不存在、超出权限范围、凭证失效，或请求的内容不存在（preview_not_found）。
+        '409':
+          description: 产物尚未就绪或不可用（artifact_not_ready / artifact_unavailable）。
+        '416':
+          description: 字节范围无效或不可满足。
+          headers:
+            Content-Range: {$ref: '#/components/headers/ContentRange'}
+        '500':
+          description: 服务器内部错误（internal_error）。
+  /api/v1/previews/{id}/pages/{page}:
+    parameters:
+      - {$ref: '#/components/parameters/PreviewId'}
+      - {$ref: '#/components/parameters/PageNumber'}
+    get:
+      tags:
+        - 预览内容
+      operationId: getPreviewPage
+      summary: 读取图片流的单页图像
+      description: 仅适用于 kind 为 image-stream 的任务。页码从 1 开始，可用页数见产物清单的 rendered_pages。
+      security:
+        - {AppKey: [], AppSecret: []}
+        - {AppBasic: []}
+        - {PreviewBearer: []}
+      responses:
+        '200':
+          description: 单页 JPEG 或 PNG 图像。
+          headers:
+            Content-Length: {$ref: '#/components/headers/ContentLength'}
+          content:
+            image/jpeg:
+              schema: {type: string, format: binary}
+            image/png:
+              schema: {type: string, format: binary}
+        '400':
+          description: 页码无效（invalid_page）。
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Error'}
+              example: {error: invalid_page}
+        '401': {$ref: '#/components/responses/AuthorizationRequired'}
+        '404':
+          description: 任务不存在、超出权限范围、凭证失效，或请求的内容不存在（preview_not_found / page_not_found）。
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Error'}
+              examples:
+                preview_not_found:
+                  value: {error: preview_not_found}
+                page_not_found:
+                  value: {error: page_not_found}
+        '409': {$ref: '#/components/responses/ArtifactUnavailable'}
+        '500': {$ref: '#/components/responses/InternalError'}
+    head:
+      tags:
+        - 预览内容
+      operationId: headPreviewPage
+      summary: 读取图片流单页响应头
+      description: 获取单页的 Content-Type 与 Content-Length，不返回图像内容。
+      security:
+        - {AppKey: [], AppSecret: []}
+        - {AppBasic: []}
+        - {PreviewBearer: []}
+      responses:
+        '200':
+          description: 单页 JPEG 或 PNG 图像。
+          headers:
+            Content-Length: {$ref: '#/components/headers/ContentLength'}
+        '400':
+          description: 页码无效（invalid_page）。
+        '401':
+          description: 缺少可用的认证凭证（authorization_required）。
+          headers:
+            WWW-Authenticate: {$ref: '#/components/headers/WwwAuthenticate'}
+        '404':
+          description: 任务不存在、超出权限范围、凭证失效，或请求的内容不存在（preview_not_found / page_not_found）。
+        '409':
+          description: 产物尚未就绪或不可用（artifact_not_ready / artifact_unavailable）。
+        '500':
+          description: 服务器内部错误（internal_error）。
+  /onlinePreview:
+    get:
+      tags:
+        - 浏览器集成
+      operationId: onlinePreviewRedirect
+      summary: 打开源文件预览（兼容入口）
+      description: 接收 URL 查询参数，成功后重定向至带短时凭证的预览页。错误默认返回 JSON，浏览器优先请求 text/html 时显示错误页。业务接入宜用 POST /api/v1/previews/url，再将短时链接交给浏览器。
+      parameters:
+        - name: url
+          in: query
+          description: 预览服务可访问的 HTTP、HTTPS 或 FTP 下载地址，也可传入标准或 URL-safe Base64（可省略填充）。最多 24 KiB。使用 AES 时传 Base64 密文。
+          required: true
+          schema: {type: string, minLength: 1, maxLength: 24576, example: 'https://files.example.com/contracts/demo.pdf'}
+        - name: fullfilename
+          in: query
+          description: 带扩展名的文件名，最多 255 个 UTF-8 字节。省略时依次取源链接的 fullfilename、响应 Content-Disposition、最终 URL 路径。
+          required: false
+          schema: {type: string, maxLength: 255, example: 合同.pdf}
+        - name: encryption
+          in: query
+          description: 源链接编码方式。aes 兼容 CryptoJS AES-ECB / PKCS#7 / 标准 Base64，由服务端配置 url_aes_key。
+          required: false
+          schema: {type: string, enum: ['', aes]}
+        - name: filePassword
+          in: query
+          description: 加密文件密码。最多 1024 个 UTF-8 字节，不得包含控制字符。
+          required: false
+          schema: {type: string, format: password, maxLength: 1024}
+        - name: officePreviewType
+          in: query
+          description: 指定预览视图。表格默认 grid，PDF 和支持的 Office 文档可选 image。
+          required: false
+          schema: {$ref: '#/components/schemas/PreviewModeInput'}
+        - name: page
+          in: query
+          description: 首次打开时定位的页码或可见工作表序号，从 1 开始。0 或省略时使用默认位置。
+          required: false
+          schema: {type: integer, minimum: 0, maximum: 1000000, example: 2}
+        - name: highlightall
+          in: query
+          description: 精确匹配的高亮内容，最多 256 个 UTF-8 字节，不得包含控制字符。
+          required: false
+          schema: {type: string, maxLength: 256}
+        - name: watermark
+          in: query
+          description: 签入短时凭证的水印文本，最多 512 个 UTF-8 字节，不得包含控制字符。
+          required: false
+          schema: {type: string, maxLength: 512, example: 内部资料}
+        - name: forceUpdatedCache
+          in: query
+          description: 强制重新生成已就绪的缓存，相同文件的进行中任务仍会合并。
+          required: false
+          schema: {type: boolean, default: false}
+        - name: kkagent
+          in: query
+          description: 兼容参数。源文件始终由服务端下载。
+          required: false
+          schema: {type: boolean, default: false}
+        - name: usePasswordCache
+          in: query
+          description: 按应用权限范围及源文件内容，使用与预览凭证有效期相同的进程内密码缓存。
+          required: false
+          schema: {type: boolean, default: false}
+      responses:
+        '303':
+          description: 已创建或复用预览任务。跟随 Location 打开预览页。
+          headers:
+            Location: {$ref: '#/components/headers/ViewerLocation'}
+          content:
+            text/html:
+              schema: {type: string}
+        '400':
+          description: 源链接、请求参数或文件内容无效（invalid_source_request / invalid_source_url / invalid_source_filename / empty_file / file_password_invalid
+            / archive_encrypted / archive_unsafe_path）。
+          headers:
+            Vary: {$ref: '#/components/headers/VaryAccept'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Error'}
+              examples:
+                invalid_source_request:
+                  value: {error: invalid_source_request}
+                invalid_source_url:
+                  value: {error: invalid_source_url}
+                invalid_source_filename:
+                  value: {error: invalid_source_filename}
+                empty_file:
+                  value: {error: empty_file}
+                file_password_invalid:
+                  value: {error: file_password_invalid}
+                archive_encrypted:
+                  value: {error: archive_encrypted}
+                archive_unsafe_path:
+                  value: {error: archive_unsafe_path}
+            text/html:
+              schema: {type: string}
+              example: <!doctype html><html lang="zh-CN">…</html>
+        '401': {$ref: '#/components/responses/BrowserAuthorizationRequired'}
+        '403':
+          description: 目标源站未获服务配置允许（source_host_forbidden）。
+          headers:
+            Vary: {$ref: '#/components/headers/VaryAccept'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Error'}
+              example: {error: source_host_forbidden}
+            text/html:
+              schema: {type: string}
+              example: <!doctype html><html lang="zh-CN">…</html>
+        '413':
+          description: 源文件或解压数据超限（upload_too_large / archive_too_large）。
+          headers:
+            Vary: {$ref: '#/components/headers/VaryAccept'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Error'}
+              examples:
+                upload_too_large:
+                  value: {error: upload_too_large}
+                archive_too_large:
+                  value: {error: archive_too_large}
+            text/html:
+              schema: {type: string}
+              example: <!doctype html><html lang="zh-CN">…</html>
+        '415':
+          description: 文件扩展名暂不支持（unsupported_format）。
+          headers:
+            Vary: {$ref: '#/components/headers/VaryAccept'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Error'}
+              example: {error: unsupported_format}
+            text/html:
+              schema: {type: string}
+              example: <!doctype html><html lang="zh-CN">…</html>
+        '500': {$ref: '#/components/responses/BrowserInternalError'}
+        '502':
+          description: 源站连接失败或源站返回非 200（source_download_failed）。
+          headers:
+            Vary: {$ref: '#/components/headers/VaryAccept'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Error'}
+              examples:
+                connectionError:
+                  value: {error: source_download_failed}
+                originNotFound:
+                  value: {error: source_download_failed, source_status: 404, message: 未找到源文件（HTTP 404）, hint: 请检查文件是否已移动、删除或链接已失效}
+            text/html:
+              schema: {type: string}
+              example: <!doctype html><html lang="zh-CN">…</html>
+        '503':
+          description: 请求并发或等待队列达到上限，请稍后重试（uploads_busy / queue_full）。
+          headers:
+            Retry-After: {$ref: '#/components/headers/RetryAfter'}
+            Vary: {$ref: '#/components/headers/VaryAccept'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Error'}
+              examples:
+                uploads_busy:
+                  value: {error: uploads_busy}
+                queue_full:
+                  value: {error: queue_full}
+            text/html:
+              schema: {type: string}
+              example: <!doctype html><html lang="zh-CN">…</html>
+        '504':
+          description: 从源站下载文件超时（source_download_timeout）。
+          headers:
+            Vary: {$ref: '#/components/headers/VaryAccept'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Error'}
+              example: {error: source_download_timeout}
+            text/html:
+              schema: {type: string}
+              example: <!doctype html><html lang="zh-CN">…</html>
+  /preview/{id}:
+    parameters:
+      - {$ref: '#/components/parameters/PreviewId'}
+    get:
+      tags:
+        - 浏览器集成
+      operationId: openPreviewViewer
+      summary: 打开或嵌入预览页
+      description: 通常直接使用签发后的相对链接。跨域 iframe 需要服务端允许业务页面的 origin。可选的 page 和 highlightall 由页面读取。错误默认返回 JSON，浏览器优先请求 text/html 时显示错误页。
+      security:
+        - {AppKey: [], AppSecret: []}
+        - {AppBasic: []}
+        - {PreviewQuery: []}
+      parameters:
+        - name: page
+          in: query
+          description: 首次打开时定位的页码或可见工作表序号，从 1 开始。0 或省略时使用默认位置。
+          required: false
+          schema: {type: integer, minimum: 0, maximum: 1000000, example: 2}
+        - name: highlightall
+          in: query
+          description: 精确匹配的高亮内容，最多 256 个 UTF-8 字节，不得包含控制字符。
+          required: false
+          schema: {type: string, maxLength: 256}
+      responses:
+        '200':
+          description: 返回 HTML 预览页。页面会查询任务状态并按需加载产物。
+          content:
+            text/html:
+              schema: {type: string}
+        '401': {$ref: '#/components/responses/BrowserAuthorizationRequired'}
+        '404':
+          description: 任务不存在、超出权限范围、凭证失效，或请求的内容不存在（preview_not_found）。
+          headers:
+            Vary: {$ref: '#/components/headers/VaryAccept'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Error'}
+              example: {error: preview_not_found}
+            text/html:
+              schema: {type: string}
+              example: <!doctype html><html lang="zh-CN">…</html>
+        '500': {$ref: '#/components/responses/BrowserInternalError'}
+  /api/v1/stats:
+    get:
+      tags:
+        - 健康与监控
+      operationId: getServiceStats
+      summary: 获取服务运行统计
+      description: 统计包括任务和上传并发、缓存与清理、LibreOffice 可用性与预热池，以及按文件格式统计的转换耗时和失败率。
+      responses:
+        '200':
+          description: 当前实例的运行快照。queue 和缓存占用是当前存量，totals、formats 和自动清理计数从本次进程启动开始累计。
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ServiceStats'}
+        '401': {$ref: '#/components/responses/AuthorizationRequired'}
+        '500': {$ref: '#/components/responses/InternalError'}
+  /metrics:
+    get:
+      tags:
+        - 健康与监控
+      operationId: getPrometheusMetrics
+      summary: 抓取 Prometheus 指标
+      description: 供 Prometheus 抓取，返回 file_preview_ 指标。使用应用请求头或 Basic 认证配置抓取任务。
+      responses:
+        '200':
+          description: Prometheus 0.0.4 文本。实际 Content-Type 为 text/plain; version=0.0.4; charset=utf-8。
+          content:
+            text/plain:
+              schema: {type: string}
+              example: |
+                # TYPE file_preview_uptime_seconds gauge
+                file_preview_uptime_seconds 120
+        '401': {$ref: '#/components/responses/AuthorizationRequired'}
+        '500': {$ref: '#/components/responses/InternalError'}
+  /healthz:
+    get:
+      tags:
+        - 健康与监控
+      operationId: checkHealth
+      summary: 检查服务和 SQLite 连接
+      description: 对 SQLite 执行连接探测，可用于容器或负载均衡的健康检查。
+      security: []
+      responses:
+        '204':
+          description: 健康，响应体为空。
+        '503':
+          description: SQLite 健康探测失败（database_unavailable）。
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Error'}
+              example: {error: database_unavailable}
+components:
+  securitySchemes:
+    AppKey:
+      type: apiKey
+      in: header
+      name: X-App-Key
+      description: 与 X-App-Secret 成对使用。值来自服务端配置或启动生成的临时凭证。
+    AppSecret:
+      type: apiKey
+      in: header
+      name: X-App-Secret
+      description: 与 X-App-Key 成对使用。只在业务服务端保存。
+    AppBasic:
+      type: http
+      scheme: basic
+      description: 用户名为 AppKey，密码为 AppSecret。可替代两项应用请求头。
+    PreviewBearer:
+      type: http
+      scheme: bearer
+      description: 短时预览凭证。取已签发预览链接的 grant 值。
+    PreviewQuery:
+      type: apiKey
+      in: query
+      name: grant
+      description: 预览页使用的短时凭证。读产物时，此方式仅适用于音视频。
+  parameters:
+    PreviewId:
+      name: id
+      in: path
+      required: true
+      description: 预览任务 ID，从创建任务的响应取得。
+      schema: {type: string, pattern: '^[0-9a-f]{32}$', example: 403db6a128f24f57b18a24b9bb4ed218}
+    PageNumber:
+      name: page
+      in: path
+      required: true
+      description: 图片流页码，从 1 开始。
+      schema: {type: integer, minimum: 1, example: 1}
+    Range:
+      name: Range
+      in: header
+      description: 可选的产物字节范围。
+      schema: {type: string, example: bytes=0-1023}
+  headers:
+    StatusLocation:
+      description: 相对任务状态查询地址。
+      schema: {type: string, format: uri-reference, example: /api/v1/previews/403db6a128f24f57b18a24b9bb4ed218}
+    ViewerLocation:
+      description: 带短时凭证的相对预览页地址。
+      schema: {type: string, format: uri-reference, example: '/preview/403db6a128f24f57b18a24b9bb4ed218?grant=pv1.EXAMPLE'}
+    RetryAfter:
+      description: 建议重试的等待秒数。
+      schema: {type: integer, example: 2}
+    WwwAuthenticate:
+      description: 认证提示。非音视频仅以查询凭证读取产物时提示 Bearer，其余缺失认证场景通常提示 Basic。
+      schema: {type: string, example: Basic realm="file-preview"}
+    AcceptRanges:
+      description: 产物支持的范围单位。
+      schema: {type: string, example: bytes}
+    ContentRange:
+      description: 本次返回的字节范围，或 416 时的总长度。
+      schema: {type: string, example: bytes 0-1023/4096}
+    ContentLength:
+      description: 响应所表示内容的字节数。
+      schema: {type: integer, format: int64, minimum: 0}
+    ContentDisposition:
+      description: 预览产物的内联文件名。
+      schema: {type: string, example: inline; filename="report.pdf"}
+    VaryAccept:
+      description: 错误响应可根据 Accept 返回 JSON 或 HTML。
+      schema: {type: string, example: Accept}
+  responses:
+    AuthorizationRequired:
+      description: 缺少可用的认证凭证（authorization_required）。
+      headers:
+        WWW-Authenticate: {$ref: '#/components/headers/WwwAuthenticate'}
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Error'}
+          example: {error: authorization_required}
+    PreviewNotFound:
+      description: 任务不存在、超出权限范围、凭证失效，或请求的内容不存在（preview_not_found）。
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Error'}
+          example: {error: preview_not_found}
+    InternalError:
+      description: 服务器内部错误（internal_error）。
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Error'}
+          example: {error: internal_error}
+    ServiceBusy:
+      description: 请求并发或等待队列达到上限，请稍后重试（uploads_busy / queue_full）。
+      headers:
+        Retry-After: {$ref: '#/components/headers/RetryAfter'}
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Error'}
+          examples:
+            uploads_busy:
+              value: {error: uploads_busy}
+            queue_full:
+              value: {error: queue_full}
+    ArtifactUnavailable:
+      description: 产物尚未就绪或不可用（artifact_not_ready / artifact_unavailable）。
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Error'}
+          examples:
+            artifact_not_ready:
+              value: {error: artifact_not_ready}
+            artifact_unavailable:
+              value: {error: artifact_unavailable}
+    SourceTooLarge:
+      description: 源文件或解压数据超限（upload_too_large / archive_too_large）。
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Error'}
+          examples:
+            upload_too_large:
+              value: {error: upload_too_large}
+            archive_too_large:
+              value: {error: archive_too_large}
+    UnsupportedFormat:
+      description: 文件扩展名暂不支持（unsupported_format）。
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Error'}
+          example: {error: unsupported_format}
+    BrowserAuthorizationRequired:
+      description: 缺少可用的认证凭证（authorization_required）。
+      headers:
+        WWW-Authenticate: {$ref: '#/components/headers/WwwAuthenticate'}
+        Vary: {$ref: '#/components/headers/VaryAccept'}
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Error'}
+          example: {error: authorization_required}
+        text/html:
+          schema: {type: string}
+          example: <!doctype html><html lang="zh-CN">…</html>
+    BrowserInternalError:
+      description: 服务器内部错误（internal_error）。
+      headers:
+        Vary: {$ref: '#/components/headers/VaryAccept'}
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Error'}
+          example: {error: internal_error}
+        text/html:
+          schema: {type: string}
+          example: <!doctype html><html lang="zh-CN">…</html>
+  schemas:
+    Error:
+      type: object
+      required:
+        - error
+      properties:
+        error: {type: string, description: 稳定的机器可读错误代码。, example: authorization_required}
+        source_status: {type: integer, minimum: 100, maximum: 599, description: 源文件服务器返回非 200 时附带的 HTTP 状态。, example: 404}
+        message: {type: string, description: 源站返回非 200 时可能附带的错误说明。}
+        hint: {type: string, description: 源站返回非 200 时可能附带的处理提示。}
+    PreviewModeInput: {type: string, enum: ['', grid, xlsx, html, pdf, image, pic, allimages], description: 空值使用文件默认模式。xlsx、html
+        是 grid 的别名，pic、allimages 是 image 的别名。模式名会去除首尾空白并转为小写。支持的文件类型决定实际模式。}
+    SourcePreviewRequest:
+      type: object
+      required:
+        - url
+      properties:
+        url: {type: string, minLength: 1, maxLength: 24576, description: 预览服务可访问的 HTTP、HTTPS 或 FTP 下载地址，也可传入标准或 URL-safe Base64（可省略填充）。最多
+            24 KiB。使用 AES 时传 Base64 密文。, example: 'https://files.example.com/contracts/demo.pdf'}
+        filename: {type: string, maxLength: 255, description: 带扩展名的文件名，最多 255 个 UTF-8 字节。省略时依次取源链接的 fullfilename、响应 Content-Disposition、最终
+            URL 路径。, example: 合同.pdf}
+        encryption: {type: string, enum: ['', aes], description: 源链接编码方式。aes 兼容 CryptoJS AES-ECB / PKCS#7 / 标准 Base64，由服务端配置 url_aes_key。}
+        filePassword: {type: string, format: password, maxLength: 1024, description: 加密文件密码。最多 1024 个 UTF-8 字节，不得包含控制字符。}
+        officePreviewType: {$ref: '#/components/schemas/PreviewModeInput'}
+        page: {type: integer, minimum: 0, maximum: 1000000, description: 首次打开时定位的页码或可见工作表序号，从 1 开始。0 或省略时使用默认位置。, example: 2}
+        highlightall: {type: string, maxLength: 256, description: 精确匹配的高亮内容，最多 256 个 UTF-8 字节，不得包含控制字符。}
+        watermark: {type: string, maxLength: 512, description: '签入短时凭证的水印文本，支持最多 4 行（\n 分隔）与 {{time}} 动态时间占位符，最多 512 个 UTF-8 字节。', example: "张三 内部资料\n{{time}}"}
+        watermarkStyle: {$ref: '#/components/schemas/WatermarkStyle'}
+        allowDownload: {type: boolean, default: false, description: 是否允许终端用户通过受控接口下载预览产物（图片流模式强制忽略并禁止下载）。}
+        allowPrint: {type: boolean, default: false, description: 是否允许预览页打印；为 false 时注入防打印样式并拦截 Ctrl/Cmd+P。}
+        allowCopy: {type: boolean, default: true, description: 是否允许选中与复制文本；显式传 false 时启用禁选区、禁复制与禁右键防护。}
+        forceUpdatedCache: {type: boolean, default: false, description: 强制重新生成已就绪的缓存，相同文件的进行中任务仍会合并。}
+        kkagent: {type: boolean, default: false, description: 兼容参数。源文件始终由服务端下载。}
+        usePasswordCache: {type: boolean, default: false, description: 按应用权限范围及源文件内容，使用与预览凭证有效期相同的进程内密码缓存。}
+      additionalProperties: false
+    UploadPreviewRequest:
+      type: object
+      required:
+        - file
+      properties:
+        file: {type: string, format: binary, description: 单个文件，文件名须包含支持的扩展名。默认文件上限 50 MiB，可在服务端配置。}
+        filePassword: {type: string, format: password, maxLength: 1024, description: 加密文件密码。最多 1024 个 UTF-8 字节，不得包含控制字符。}
+      additionalProperties: false
+    WatermarkStyle:
+      type: object
+      description: 签入短时凭证的水印样式定制（严格白名单校验）。
+      properties:
+        opacity: {type: number, minimum: 0.05, maximum: 0.6, description: 水印透明度（0.05~0.60），默认 0.20。}
+        angle: {type: integer, minimum: -90, maximum: 90, description: 水印旋转角度（-90~90），默认 -25。}
+        fontSize: {type: integer, minimum: 10, maximum: 48, description: 水印字号（10~48 px）。}
+        color: {type: string, pattern: '^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$', description: '水印十六进制颜色值（如 #1e293b）。'}
+      additionalProperties: false
+    EmbedRequest:
+      type: object
+      properties:
+        watermark: {type: string, maxLength: 512, description: '签入短时凭证的水印文本，支持最多 4 行（\n 分隔）与 {{time}} 动态时间占位符，最多 512 个 UTF-8 字节。', example: "张三 内部资料\n{{time}}"}
+        watermarkStyle: {$ref: '#/components/schemas/WatermarkStyle'}
+        allowDownload: {type: boolean, default: false, description: 是否允许受控下载（图片流模式强制禁止）。}
+        allowPrint: {type: boolean, default: false, description: 是否允许打印。}
+        allowCopy: {type: boolean, default: true, description: 是否允许复制文本，显式传 false 开启防复制保护。}
+      additionalProperties: false
+    EmbedLink:
+      type: object
+      required:
+        - url
+        - expires_at
+      properties:
+        url: {type: string, format: uri-reference, description: 带 grant 的相对预览地址，拼接预览服务的 origin 后可直接打开或嵌入。, example: '/preview/403db6a128f24f57b18a24b9bb4ed218?grant=pv1.EXAMPLE'}
+        expires_at: {type: string, format: date-time}
+    SwitchModeRequest:
+      type: object
+      required:
+        - mode
+      properties:
+        mode: {type: string, enum: [grid, xlsx, html, pdf], description: 目标模式以任务的 available_modes 为准。xlsx 和 html 都等同于 grid。, example: pdf}
+        watermark: {type: string, maxLength: 512, description: 签入短时凭证的水印文本，最多 512 个 UTF-8 字节，不得包含控制字符。, example: 内部资料}
+      additionalProperties: false
+    EntryPreviewRequest:
+      type: object
+      required:
+        - path
+      properties:
+        path: {type: string, minLength: 1, description: 压缩包目录树中标记为可预览的条目 path，或邮件结构中的附件 path。保持原值。, example: 合同/附件.pdf}
+        filePassword: {type: string, format: password, maxLength: 1024, description: 加密文件密码。最多 1024 个 UTF-8 字节，不得包含控制字符。}
+        watermark: {type: string, maxLength: 512, description: 签入短时凭证的水印文本，最多 512 个 UTF-8 字节，不得包含控制字符。, example: 内部资料}
+      additionalProperties: false
+    PreviewTask:
+      type: object
+      required:
+        - id
+        - name
+        - format
+        - kind
+        - status
+        - status_url
+        - preview_url
+        - updated_at
+      properties:
+        id: {type: string, pattern: '^[0-9a-f]{32}$', example: 403db6a128f24f57b18a24b9bb4ed218}
+        name: {type: string, example: 合同.pdf}
+        format: {type: string, description: 归一化的文件扩展名，不带点号。, example: pdf}
+        kind: {type: string, enum: [pdf, image, image-stream, spreadsheet, text, archive, ofd, email, mindmap, diagram, cad, epub,
+            audio, video]}
+        mode: {type: string, enum: [grid, pdf, image], description: 实际预览模式，仅适用时返回。}
+        available_modes:
+          type: array
+          items: {type: string, enum: [grid, pdf]}
+          description: 允许切换的模式。仅对满足切换条件的已就绪表格返回。
+        status: {type: string, enum: [waiting, converting, ready, failed]}
+        error_code: {type: string, description: 转换失败时的原因，例如 pdf_encrypted、office_encrypted、archive_encrypted、invalid_input、converter_unavailable 或 conversion_timeout。}
+        unlockable: {type: boolean, description: 当任务因加密失败且短期加密源文件仍在有效期内时为 true，预览页将自动展示输密解锁界面。}
+        status_url: {type: string, format: uri-reference, description: 相对任务查询路径。}
+        preview_url: {type: string, format: uri-reference, description: 相对预览页路径。带 grant 的链接可交给浏览器。上传和查询接口返回不带 grant 的路径。}
+        artifact_url: {type: string, format: uri-reference, description: 任务就绪时返回的相对产物路径。}
+        updated_at: {type: string, format: date-time}
+    SignedPreviewTask:
+      allOf:
+        - {$ref: '#/components/schemas/PreviewTask'}
+        - type: object
+          required:
+            - expires_at
+          properties:
+            expires_at: {type: string, format: date-time, description: preview_url 中短时凭证的到期时间。}
+    ImageManifest:
+      type: object
+      required:
+        - total_pages
+        - rendered_pages
+        - pages
+      properties:
+        total_pages: {type: integer, minimum: 0}
+        rendered_pages: {type: integer, minimum: 0}
+        pages: {type: array, items: {$ref: '#/components/schemas/ImageManifestPage'}}
+        truncated: {type: boolean, description: 服务只渲染了文档的前一部分时为 true。}
+    ImageManifestPage:
+      type: object
+      required:
+        - page
+        - width
+        - height
+        - mime
+        - size
+      properties:
+        page: {type: integer, minimum: 1}
+        width: {type: integer, minimum: 1}
+        height: {type: integer, minimum: 1}
+        mime: {type: string, enum: [image/jpeg, image/png]}
+        size: {type: integer, format: int64, minimum: 0}
+    ArchiveTree:
+      type: object
+      required:
+        - format
+        - archive_size
+        - total_entries
+        - total_files
+        - total_dirs
+        - total_size
+        - depth
+        - max_depth
+        - entries
+      properties:
+        format: {type: string, example: zip}
+        archive_size: {type: integer, format: int64, minimum: 0}
+        total_entries: {type: integer, minimum: 0}
+        total_files: {type: integer, minimum: 0}
+        total_dirs: {type: integer, minimum: 0}
+        total_size: {type: integer, format: int64, minimum: 0}
+        depth: {type: integer, minimum: 0}
+        max_depth: {type: integer, minimum: 0}
+        entries: {type: array, items: {$ref: '#/components/schemas/ArchiveEntry'}}
+    ArchiveEntry:
+      type: object
+      required:
+        - path
+        - name
+        - dir
+        - size
+        - previewable
+      properties:
+        path: {type: string, example: 合同/附件.pdf}
+        name: {type: string, example: 附件.pdf}
+        dir: {type: boolean}
+        size: {type: integer, format: int64, minimum: 0}
+        compressed_size: {type: integer, format: int64, minimum: 0}
+        format: {type: string}
+        kind: {type: string}
+        previewable: {type: boolean}
+        reason: {type: string}
+        modified_at: {type: string, format: date-time}
+        children: {type: array, items: {$ref: '#/components/schemas/ArchiveEntry'}}
+    ServiceStats:
+      type: object
+      description: 文件预览服务当前实例的运行快照。
+      required:
+        - started_at
+        - uptime_seconds
+        - queue
+        - cache
+        - libreoffice
+        - totals
+        - formats
+      properties:
+        started_at: {type: string, format: date-time, description: 本次服务进程的启动时间，使用 UTC。}
+        uptime_seconds: {type: integer, format: int64, minimum: 0, description: 自本次服务进程启动以来经过的秒数。}
+        queue: {$ref: '#/components/schemas/QueueStats'}
+        cache: {$ref: '#/components/schemas/CacheStats'}
+        libreoffice: {$ref: '#/components/schemas/ConverterHealth'}
+        totals: {$ref: '#/components/schemas/ConversionTotals'}
+        formats: {type: array, items: {$ref: '#/components/schemas/FormatStats'}, description: 本次进程运行期间按文件格式汇总的统计，按格式名排序。}
+    QueueStats:
+      type: object
+      description: 当前保存的任务状态、任务队列容量和并发使用情况。
+      required:
+        - waiting
+        - converting
+        - ready
+        - failed
+        - capacity
+        - workers
+        - active_uploads
+        - parallel_uploads
+      properties:
+        waiting: {type: integer, format: int64, minimum: 0, description: 当前等待后台处理的预览任务数。}
+        converting: {type: integer, format: int64, minimum: 0, description: 当前处于后台处理状态的预览任务数。}
+        ready: {type: integer, format: int64, minimum: 0, description: 当前仍保存在库中的已就绪预览任务数。}
+        failed: {type: integer, format: int64, minimum: 0, description: 当前仍保存在库中的失败任务数。}
+        capacity: {type: integer, minimum: 0, description: 等待队列允许积压的最大任务数。}
+        workers: {type: integer, minimum: 0, description: 配置的后台预览任务处理 worker 数。}
+        active_uploads: {type: integer, minimum: 0, description: 当前占用共享并发槽位的请求数，包括上传、源文件下载、子文件提取和视图切换。}
+        parallel_uploads: {type: integer, minimum: 0, description: 上传、源文件下载、子文件提取和视图切换共享的请求并发上限。}
+    CacheStats:
+      type: object
+      description: 当前文件缓存占用、清理策略和本次进程启动以来的自动清理统计。
+      required:
+        - ready_jobs
+        - artifact_bytes
+        - source_bytes
+        - total_bytes
+        - sqlite_bytes
+        - max_bytes
+        - ttl_seconds
+        - cleanup_interval_seconds
+        - cleanup_runs_total
+        - cleanup_expired_total
+        - cleanup_evicted_total
+        - cleanup_reclaimed_bytes
+        - usage_ratio
+      properties:
+        ready_jobs: {type: integer, format: int64, minimum: 0, description: 当前已就绪的缓存任务数，等于 queue.ready。}
+        artifact_bytes: {type: integer, format: int64, minimum: 0, description: 已就绪任务的预览产物总字节数。}
+        source_bytes: {type: integer, format: int64, minimum: 0, description: 已就绪任务保留的源文件总字节数。}
+        total_bytes: {type: integer, format: int64, minimum: 0, description: 文件缓存总字节数，等于 artifact_bytes 加 source_bytes，SQLite 单独计量。}
+        sqlite_bytes: {type: integer, format: int64, minimum: 0, description: SQLite 主数据库文件的字节数。}
+        max_bytes: {type: integer, format: int64, minimum: 0, description: 文件缓存的容量配额，单位为字节。0 表示未启用容量限制。}
+        ttl_seconds: {type: integer, format: int64, minimum: 0, description: 缓存过期时长，单位为秒。已就绪任务按最后访问时间计，失败任务按更新时间计。0 表示不按时间过期。}
+        cleanup_interval_seconds: {type: integer, format: int64, minimum: 0, description: 后台自动清理的配置间隔，单位为秒。}
+        cleanup_runs_total: {type: integer, format: int64, minimum: 0, description: 本次进程启动后成功执行的自动清理次数，含启动时的首次清理。}
+        cleanup_expired_total: {type: integer, format: int64, minimum: 0, description: 自动清理累计移除的过期已就绪任务和失败任务数。}
+        cleanup_evicted_total: {type: integer, format: int64, minimum: 0, description: 自动清理因容量超限累计淘汰的已就绪任务数，优先淘汰最久未访问的任务。}
+        cleanup_reclaimed_bytes: {type: integer, format: int64, minimum: 0, description: 自动清理累计回收的产物及保留源文件字节数。}
+        usage_ratio: {type: number, format: double, minimum: 0, description: total_bytes 除以 max_bytes，四舍五入到四位小数。0.0014 表示 0.14%。配额未启用时为 0。}
+        last_cleanup_at: {type: string, format: date-time, description: 最近一次成功自动清理的 UTC 时间。尚无成功记录时省略。}
+    ConverterHealth:
+      type: object
+      description: LibreOffice 健康探测及转换池状态。无值的可选字段会省略。
+      required:
+        - available
+        - consecutive_failures
+      properties:
+        available: {type: boolean, description: LibreOffice 是否通过可用性检查。}
+        path: {type: string, description: 服务端使用的 LibreOffice 可执行文件路径。}
+        version: {type: string, description: 最近成功识别的 LibreOffice 版本。}
+        last_checked_at: {type: string, format: date-time, description: 最近检查 LibreOffice 可用性的 UTC 时间。}
+        last_success_at: {type: string, format: date-time, description: 最近一次 LibreOffice 转换成功的 UTC 时间。}
+        last_error: {type: string, description: 最近保留的 LibreOffice 探测或转换错误。}
+        consecutive_failures: {type: integer, minimum: 0, description: 上次转换成功以来连续失败的 LibreOffice 转换次数。}
+        pool_capacity: {type: integer, minimum: 0, description: 配置的 LibreOffice 并行转换槽位数。}
+        pool_active: {type: integer, minimum: 0, description: 当前已被转换任务占用的 LibreOffice 槽位数。}
+        warm_slots: {type: integer, minimum: 0, description: 已预热并保留可复用用户配置的槽位数。}
+        active_daemons: {type: integer, minimum: 0, description: 当前仍在运行的 LibreOffice 保活进程数。}
+        keep_alive_seconds: {type: integer, format: int64, minimum: 0, description: 保活进程在空闲后继续运行的配置时长，单位为秒。}
+        total_conversions: {type: integer, format: int64, minimum: 0, description: 当前 LibreOffice 转换池累计成功完成的转换次数。}
+        slot_recycles: {type: integer, format: int64, minimum: 0, description: 当前转换池累计成功重建槽位配置的次数。}
+    ConversionTotals:
+      type: object
+      description: 本次进程启动以来所有文件格式的提交、缓存复用及后台处理结果汇总。
+      required:
+        - submitted
+        - cache_hits
+        - completed
+        - ready
+        - failed
+        - failure_rate
+      properties:
+        submitted: {type: integer, format: int64, minimum: 0, description: 累计成功受理的任务提交次数，包含复用已有任务的请求。}
+        cache_hits: {type: integer, format: int64, minimum: 0, description: 累计复用已有任务的提交次数，包括合并进行中的任务。}
+        completed: {type: integer, format: int64, minimum: 0, description: 累计完成后台处理的任务数，等于 ready 加 failed。}
+        ready: {type: integer, format: int64, minimum: 0, description: 累计成功完成后台处理的任务数。}
+        failed: {type: integer, format: int64, minimum: 0, description: 累计在后台处理失败的任务数。}
+        failure_rate: {type: number, format: double, minimum: 0, maximum: 1, description: failed 除以 completed，四舍五入到四位小数。没有已完成任务时为 0。}
+    FormatStats:
+      type: object
+      description: 本次进程启动以来单种文件格式的提交、后台处理结果及耗时统计。
+      required:
+        - format
+        - submitted
+        - cache_hits
+        - completed
+        - ready
+        - failed
+        - failure_rate
+        - duration_ms_total
+        - duration_ms_avg
+        - duration_ms_max
+        - last_duration_ms
+      properties:
+        format: {type: string, description: 归一化后的文件扩展名，不带点号。例如 pdf、docx、jpg。}
+        submitted: {type: integer, format: int64, minimum: 0, description: 此格式累计成功受理的任务提交次数，包含复用已有任务的请求。}
+        cache_hits: {type: integer, format: int64, minimum: 0, description: 此格式累计复用已有任务的提交次数，包括合并进行中的任务。}
+        completed: {type: integer, format: int64, minimum: 0, description: 此格式累计完成后台处理的任务数，等于 ready 加 failed。}
+        ready: {type: integer, format: int64, minimum: 0, description: 此格式累计成功完成后台处理的任务数。}
+        failed: {type: integer, format: int64, minimum: 0, description: 此格式累计在后台处理失败的任务数。}
+        failure_rate: {type: number, format: double, minimum: 0, maximum: 1, description: 此格式的 failed 除以 completed，四舍五入到四位小数。没有已完成任务时为 0。}
+        duration_ms_total: {type: integer, format: int64, minimum: 0, description: 此格式已完成任务的预览生成耗时之和，按毫秒计，包含成功和失败的任务。}
+        duration_ms_avg: {type: number, format: double, minimum: 0, description: 此格式已完成任务的平均预览生成耗时，单位为毫秒，保留至两位小数。}
+        duration_ms_max: {type: integer, format: int64, minimum: 0, description: 此格式已完成任务中最长的预览生成耗时，单位为毫秒。}
+        last_duration_ms: {type: integer, format: int64, minimum: 0, description: 此格式最近完成任务的预览生成耗时，单位为毫秒。}
+        errors: {type: object, additionalProperties: {type: integer, format: int64, minimum: 0}, description: 此格式按失败原因代码统计的累计次数。没有失败记录时省略。}

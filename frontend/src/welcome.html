@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>欢迎使用 mashu 预览服务</title>
+  <link rel="icon" type="image/svg+xml" href="/assets/mashu.svg">
+  <link rel="stylesheet" href="/assets/welcome.css">
+</head>
+<body>
+  <main class="welcome-shell">
+    <section class="welcome-card" aria-labelledby="welcome-title">
+      <div class="brand-row">
+        <img class="brand-logo" src="/assets/mashu.svg" alt="mashu" width="44" height="44">
+        <span class="status-pill"><span class="status-dot" aria-hidden="true"></span>服务运行中</span>
+      </div>
+      <h1 id="welcome-title">欢迎使用 mashu 预览服务</h1>
+      <p class="subtitle">企业级多格式安全在线文档预览服务，支持 Office / WPS / PDF / OFD / 表格 / CAD / 压缩包 / 音视频等 100+ 格式同源预览。</p>
+      <div class="meta-row" aria-label="服务版本信息">
+        <span class="meta-label">当前版本</span>
+        <code class="version-badge">{{.Version}}</code>
+      </div>
+      <div class="action-row">
+        <a class="btn btn-primary" href="/docs">打开在线调试台</a>
+        <a class="btn btn-secondary" href="/integrated">查看接入说明</a>
+      </div>
+    </section>
+  </main>
+</body>
+</html>

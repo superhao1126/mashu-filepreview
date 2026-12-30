@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="mashu-filepreview · 麻薯文件预览，支持 Office、PDF/OFD、图片、文本源码、压缩包、邮件、图表、电子书与音视频，上传文件或粘贴链接即可预览">
+  <meta name="color-scheme" content="light dark">
+  <title>mashu-filepreview · 麻薯文件预览</title>
+  <link rel="icon" href="/assets/mashu.svg" type="image/svg+xml">
+  <script src="/assets/theme.js"></script>
+  <link rel="stylesheet" href="/assets/upload.css">
+  <link rel="stylesheet" href="/assets/preview-failure.css">
+  <script type="module" src="/assets/upload.mjs"></script>
+</head>
+<body class="home">
+  <svg class="icon-definitions" width="0" height="0" aria-hidden="true">
+    <defs>
+      <symbol id="icon-file" viewBox="0 0 24 24"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9Zm0 0v6h6M8 13h8M8 17h5"/></symbol>
+      <symbol id="icon-grid" viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M4 9h16M4 15h16M10 9v12"/></symbol>
+      <symbol id="icon-slides" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="14" rx="2"/><path d="M12 17v4m-4 0h8M7 12l3-3 3 2 4-5"/></symbol>
+      <symbol id="icon-pdf" viewBox="0 0 24 24"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9Zm0 0v6h6M8 16c3-6 3-9 4-6s-1 8 4 6c-3-2-6-1-8 0Z"/></symbol>
+      <symbol id="icon-image" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8" cy="8" r="1.5"/><path d="m3 17 6-5 4 4 3-3 5 5"/></symbol>
+      <symbol id="icon-text" viewBox="0 0 24 24"><path d="M5 6V4h14v2M12 4v16m-4 0h8"/></symbol>
+      <symbol id="icon-archive" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="4" rx="1"/><path d="M5 8v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8M10 12h4"/></symbol>
+      <symbol id="icon-mail" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m4 7 8 6 8-6"/></symbol>
+      <symbol id="icon-diagram" viewBox="0 0 24 24"><rect x="3" y="4" width="7" height="6" rx="1.5"/><rect x="14" y="4" width="7" height="6" rx="1.5"/><rect x="8.5" y="14" width="7" height="6" rx="1.5"/><path d="M10 7h4M6.5 10v2.5A1.5 1.5 0 0 0 8 14h4m5.5-4v2.5A1.5 1.5 0 0 1 16 14h-4"/></symbol>
+      <symbol id="icon-media" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><polygon points="10 8.5 16 12 10 15.5"/></symbol>
+      <symbol id="icon-upload" viewBox="0 0 24 24"><path d="M12 16V3m-5 5 5-5 5 5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></symbol>
+      <symbol id="icon-link" viewBox="0 0 24 24"><path d="m10 13 4-4m-6 6-1 1a4 4 0 0 1-6-6l4-4a4 4 0 0 1 6 0m2 2 1-1a4 4 0 0 1 6 6l-4 4a4 4 0 0 1-6 0" transform="translate(1 1)"/></symbol>
+      <symbol id="icon-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></symbol>
+      <symbol id="icon-moon" viewBox="0 0 24 24"><path d="M20.5 14.4A9 9 0 0 1 9.6 3.5a9 9 0 1 0 10.9 10.9Z"/></symbol>
+      <symbol id="icon-check" viewBox="0 0 24 24"><path d="m5 12 4 4L19 6"/></symbol>
+    </defs>
+  </svg>
+  <a class="skip-link" href="#preview-lab">跳转到文件预览</a>
+  <header class="site-header">
+    <div class="shell header-bar">
+      <a class="brand" href="/" aria-label="mashu-filepreview 首页">mashu<span class="brand-suffix">-filepreview</span></a>
+      <nav class="nav" aria-label="主导航"><a href="#formats">支持格式</a><a href="#preview-lab">在线体验</a><a href="/integrated" target="_blank" rel="noopener">接入说明</a></nav>
+      <button class="theme-toggle" id="theme" type="button" aria-label="切换到深色主题" title="切换主题"><svg class="theme-sun icon" aria-hidden="true"><use href="#icon-sun"/></svg><svg class="theme-moon icon" aria-hidden="true"><use href="#icon-moon"/></svg></button>
+    </div>
+  </header>
+  <main class="shell home-main">
+    <section class="hero" aria-labelledby="hero-title">
+      <div class="hero-copy">
+        <p class="eyebrow"><span class="tiny-spark" aria-hidden="true">✳</span>A LITTLE TOOL BY MASHU</p>
+        <h1 id="hero-title">文件预览，<br>交给<span class="highlight">麻薯</span></h1>
+        <p class="hero-description">文档、表格、图片，打开就能看<br>把格式交给我们，把注意力留给内容</p>
+        <div class="hero-actions"><a class="button primary" href="#preview-lab"><svg class="icon" aria-hidden="true"><use href="#icon-upload"/></svg>开始预览</a><a class="button secondary" href="/integrated" target="_blank" rel="noopener">查看接入说明</a></div>
+        <p class="hero-note">本地上传 <span>·</span> 链接预览 <span>·</span> 轻松接入</p>
+      </div>
+      <div class="hero-art" aria-hidden="true">
+        <div class="art-orbit orbit-one"></div><div class="art-orbit orbit-two"></div><span class="art-spark spark-one">✳</span><span class="art-spark spark-two">✦</span>
+        <div class="floating-file floating-word"><span class="file-letter">W</span><span class="paper-lines"></span><b>DOCX</b></div>
+        <div class="floating-file floating-sheet"><span class="file-letter">X</span><span class="paper-grid"></span><b>XLSX</b></div>
+        <div class="mashu-folder"><div class="folder-tab"></div><div class="folder-back"></div><img src="/assets/mashu.svg" width="150" height="150" alt=""><div class="folder-front"><span>mashu's little preview space</span><svg class="icon"><use href="#icon-check"/></svg></div></div>
+        <div class="floating-tag tag-pdf"><svg class="icon"><use href="#icon-pdf"/></svg>PDF</div><div class="floating-tag tag-image"><svg class="icon"><use href="#icon-image"/></svg>IMG</div><span class="art-caption">less waiting, more reading</span>
+      </div>
+    </section>
+    <section class="formats-section" id="formats" aria-labelledby="formats-title">
+      <div class="section-heading"><div><p class="eyebrow">SUPPORTED FORMATS</p><h2 id="formats-title">这些文件，麻薯都能看</h2></div><p class="section-note">日常用到的格式，在这里相遇</p></div>
+      <div class="format-grid">
+        <article class="format-card word"><div class="format-card-top"><span class="format-icon"><svg class="icon" aria-hidden="true"><use href="#icon-file"/></svg></span><span class="format-family">DOCUMENT</span></div><h3>Word 与文档</h3><p>合同、报告、WPS 与文档模板</p><ul class="extensions" aria-label="文档格式"><li>DOC</li><li>DOCX</li><li>DOCM</li><li>DOT</li><li>DOTX</li><li>WPS</li><li>WPT</li><li>ODT</li><li>OTT</li><li>FODT</li><li>RTF</li></ul></article>
+        <article class="format-card sheet"><div class="format-card-top"><span class="format-icon"><svg class="icon" aria-hidden="true"><use href="#icon-grid"/></svg></span><span class="format-family">SPREADSHEET</span></div><h3>Excel 与表格</h3><p>支持工作表标签切换与单元格网格在线浏览</p><ul class="extensions" aria-label="表格格式"><li>XLS</li><li>XLT</li><li>XLSX</li><li>XLSM</li><li>XLTX</li><li>ET</li><li>ETT</li><li>ODS</li><li>OTS</li><li>FODS</li><li>CSV</li><li>TSV</li></ul></article>
+        <article class="format-card slides"><div class="format-card-top"><span class="format-icon"><svg class="icon" aria-hidden="true"><use href="#icon-slides"/></svg></span><span class="format-family">PRESENTATION</span></div><h3>PPT 与演示</h3><p>每一页灵感、模板与 WPS 演示，都值得好好展示</p><ul class="extensions" aria-label="演示格式"><li>PPT</li><li>POT</li><li>PPTX</li><li>PPTM</li><li>POTX</li><li>DPS</li><li>DPT</li><li>ODP</li><li>OTP</li><li>FODP</li></ul></article>
+        <article class="format-card pdf"><div class="format-card-top"><span class="format-icon"><svg class="icon" aria-hidden="true"><use href="#icon-pdf"/></svg></span><span class="format-family">FIXED LAYOUT</span></div><h3>PDF 与 OFD 版式</h3><p>连续阅读、缩放、文字搜索及电子发票/公文矢量渲染</p><ul class="extensions" aria-label="版式文档格式"><li>PDF</li><li>OFD</li></ul></article>
+        <article class="format-card image"><div class="format-card-top"><span class="format-icon"><svg class="icon" aria-hidden="true"><use href="#icon-image"/></svg></span><span class="format-family">IMAGE</span></div><h3>图片与图像</h3><p>支持缩放、旋转、镜像、多页 TIFF 与矢量图安全预览</p><ul class="extensions" aria-label="图片格式"><li>JPG</li><li>PNG</li><li>GIF</li><li>WEBP</li><li>BMP</li><li>ICO</li><li>TGA</li><li>TIF</li><li>TIFF</li><li>SVG</li><li>WMF</li><li>EMF</li></ul></article>
+        <article class="format-card text"><div class="format-card-top"><span class="format-icon"><svg class="icon" aria-hidden="true"><use href="#icon-text"/></svg></span><span class="format-family">TEXT &amp; CODE</span></div><h3>文本、配置与源码</h3><p>自动识别中文编码，支持源码高亮、Markdown 渲染与 JSON 格式化</p><ul class="extensions" aria-label="文本与源码格式"><li>TXT</li><li>MD</li><li>JSON</li><li>XML</li><li>YAML</li><li>SQL</li><li>JAVA</li><li>JS</li><li>TS</li><li>CSS</li><li>HTML</li><li>PY</li><li>PHP</li><li>GO</li><li class="encoding">UTF-8 / GBK</li></ul></article>
+        <article class="format-card archive"><div class="format-card-top"><span class="format-icon"><svg class="icon" aria-hidden="true"><use href="#icon-archive"/></svg></span><span class="format-family">ARCHIVE</span></div><h3>压缩包</h3><p>目录树浏览、搜索过滤与包内受支持子文件在线预览</p><ul class="extensions" aria-label="压缩包格式"><li>ZIP</li><li>JAR</li><li>TAR</li><li>GZ</li><li>TGZ</li><li>7Z</li><li>RAR</li><li class="encoding">UTF-8 / GBK</li></ul></article>
+        <article class="format-card email"><div class="format-card-top"><span class="format-icon"><svg class="icon" aria-hidden="true"><use href="#icon-mail"/></svg></span><span class="format-family">EMAIL</span></div><h3>电子邮件</h3><p>富文本/纯文本安全浏览、内联图显示与附件一键预览</p><ul class="extensions" aria-label="邮件格式"><li>EML</li><li>MSG</li></ul></article>
+        <article class="format-card diagram"><div class="format-card-top"><span class="format-icon"><svg class="icon" aria-hidden="true"><use href="#icon-diagram"/></svg></span><span class="format-family">DIAGRAM &amp; CAD</span></div><h3>图表、导图、CAD 与电子书</h3><p>思维导图折叠、流程图矢量浏览、CAD 缩放/图层管理与电子书阅读</p><ul class="extensions" aria-label="图表与 CAD 格式"><li>XMIND</li><li>DRAWIO</li><li>BPMN</li><li>DXF</li><li>DWG</li><li>EPUB</li></ul></article>
+        <article class="format-card media"><div class="format-card-top"><span class="format-icon"><svg class="icon" aria-hidden="true"><use href="#icon-media"/></svg></span><span class="format-family">AUDIO &amp; VIDEO</span></div><h3>音频与视频</h3><p>原生播放器在线播放，复用 HTTP Range 分段缓冲、倍速切换、循环播放与拖动定位</p><ul class="extensions" aria-label="音视频格式"><li>MP3</li><li>WAV</li><li>M4A</li><li>MP4</li><li>WEBM</li><li class="encoding">HTTP Range</li></ul></article>
+      </div>
+      <p class="format-footnote"><svg class="icon" aria-hidden="true"><use href="#icon-file"/></svg>文字与演示文档转为版式 PDF，表格统一按单元格网格浏览，OFD/导图/流程图以纯矢量渲染，压缩包与邮件附件支持同域安全展开预览，音视频通过 HTTP Range 原生流式播放</p>
+    </section>
+    <section class="lab-section" id="preview-lab" aria-labelledby="lab-title">
+      <div class="section-heading"><div><p class="eyebrow">TRY IT OUT</p><h2 id="lab-title">放一份文件，试试看</h2></div><p class="section-note">从你的电脑，或一个文件链接开始</p></div>
+      <div class="workspace">
+        <section class="panel source-panel" aria-label="选择预览来源">
+          <div class="source-tabs" role="tablist" aria-label="预览来源"><button id="tab-upload" class="source-tab" type="button" role="tab" aria-selected="true" aria-controls="upload-panel"><svg class="icon" aria-hidden="true"><use href="#icon-upload"/></svg>本地文件</button><button id="tab-url" class="source-tab" type="button" role="tab" aria-selected="false" aria-controls="url-panel" tabindex="-1"><svg class="icon" aria-hidden="true"><use href="#icon-link"/></svg>文件链接</button></div>
+          <div id="upload-panel" role="tabpanel" aria-labelledby="tab-upload">
+            <form id="upload-form" method="post" autocomplete="off">
+              <label class="drop-zone" id="drop-zone" for="file"><input id="file" type="file" required aria-label="选择本地文件" aria-describedby="format-help" accept=".pdf,.ofd,.txt,.log,.md,.json,.xml,.yaml,.yml,.ini,.conf,.properties,.toml,.sql,.java,.js,.mjs,.cjs,.ts,.tsx,.jsx,.css,.scss,.less,.html,.htm,.vue,.py,.php,.go,.sh,.bash,.c,.h,.cpp,.hpp,.cs,.rs,.rb,.kt,.swift,.csv,.tsv,.png,.jpg,.jpeg,.gif,.webp,.bmp,.ico,.tga,.tif,.tiff,.svg,.wmf,.emf,.doc,.dot,.xls,.xlt,.ppt,.pot,.docx,.xlsx,.pptx,.docm,.xlsm,.pptm,.dotx,.xltx,.potx,.wps,.wpt,.et,.ett,.dps,.dpt,.odt,.ods,.odp,.ott,.ots,.otp,.fodt,.fods,.fodp,.rtf,.zip,.jar,.tar,.gz,.gzip,.tgz,.7z,.rar,.eml,.msg,.xmind,.drawio,.bpmn,.dxf,.dwg,.epub,.mp3,.wav,.m4a,.mp4,.webm"><span class="drop-icon"><svg class="icon" aria-hidden="true"><use href="#icon-upload"/></svg></span><strong id="file-label">把文件拖到这里</strong><span id="file-detail">或点击选择一份文件</span><span class="choose-file">选择文件</span></label>
+              <label for="upload-mode">预览模式（可选）</label><select id="upload-mode" name="officePreviewType"><option value="">自动默认（表格为网格，文档为 PDF）</option><option value="grid">电子表格网格视图</option><option value="pdf">原样 PDF 视图（表格按排版/图表渲染）</option><option value="image">逐页图片流模式（防原 PDF 下载）</option></select>
+              <label for="upload-password">文件密码（可选）</label><input id="upload-password" name="filePassword" type="password" maxlength="1024" placeholder="加密压缩包 / PDF / Office 密码">
+              <p id="format-help" class="help">支持上方列出的文档、表格、图片、OFD、压缩包、邮件、图表、电子书与音视频格式</p>
+              <button id="upload" class="primary" type="submit">上传并预览</button>
+            </form>
+            <p class="source-note">文件会上传至当前预览服务进行处理</p>
+          </div>
+          <div id="url-panel" role="tabpanel" aria-labelledby="tab-url" hidden>
+            <form id="url-form" method="post" autocomplete="off">
+              <label for="source-url">文件链接</label><input id="source-url" name="url" type="text" inputmode="url" required placeholder="https://example.com/文件.docx" spellcheck="false"><p class="help">支持 HTTP、HTTPS 和 FTP 文件链接</p>
+              <details><summary>更多预览选项</summary><div class="url-options">
+                <label for="source-filename">文件名（可选）</label><input id="source-filename" name="filename" placeholder="合同.docx" maxlength="255"><p class="help">下载接口没有后缀时填写，包含文件扩展名</p>
+                <label for="source-password">文件密码（可选）</label><input id="source-password" name="filePassword" type="password" maxlength="1024">
+                <label for="source-page">起始页码或工作表序号</label><input id="source-page" name="page" type="number" min="1" max="1000000" placeholder="自动">
+                <label for="source-highlight">高亮关键词（可选）</label><input id="source-highlight" name="highlightall" maxlength="256">
+                <label for="source-watermark">水印文字（可选）</label><input id="source-watermark" name="watermark" maxlength="512">
+                <label for="source-mode">预览模式（可选）</label><select id="source-mode" name="officePreviewType"><option value="">自动默认</option><option value="grid">电子表格网格视图</option><option value="pdf">原样 PDF 视图</option><option value="image">逐页图片流模式</option></select>
+                <label for="source-encryption">链接编码</label><select id="source-encryption" name="encryption"><option value="">普通链接或 Base64</option><option value="aes">AES 加密后的链接</option></select>
+                <label class="check"><input type="checkbox" name="forceUpdatedCache">重新生成预览</label><label class="check"><input type="checkbox" name="usePasswordCache">短时记住此文件的密码</label>
+              </div></details>
+              <button id="preview-url" class="primary" type="submit">打开链接预览</button>
+            </form>
+          </div>
+          <p id="upload-status" class="status" role="status" hidden></p><noscript>请启用 JavaScript 后预览文件。</noscript>
+        </section>
+        <section class="panel preview-panel" aria-labelledby="preview-title">
+          <header class="preview-header"><div class="preview-heading"><svg class="icon" aria-hidden="true"><use href="#icon-file"/></svg><h3 id="preview-title">预览空间</h3></div><a id="open-preview" target="_blank" rel="noopener noreferrer" hidden>在新窗口打开</a><span id="preview-hint">等待一份好内容</span></header>
+          <div class="preview-body">
+            <div id="placeholder">
+              <p>上传文件或粘贴链接<br>内容就会出现在这里</p>
+              <div class="placeholder-formats" aria-hidden="true"><span>DOCX</span><span>PDF</span><span>IMG</span><span>ZIP</span></div>
+            </div>
+            <section id="preview-failure" class="preview-failure" role="alert" hidden>
+              <span class="preview-failure-icon" aria-hidden="true">!</span>
+              <h4>无法预览此文件</h4>
+              <p class="preview-failure-reason" data-failure-reason></p>
+              <p class="preview-failure-hint" data-failure-hint hidden></p>
+            </section>
+            <iframe id="preview-frame" title="文件预览" referrerpolicy="no-referrer" hidden></iframe>
+          </div>
+        </section>
+      </div>
+    </section>
+    <aside class="integration-callout"><div><p class="eyebrow">MADE TO CONNECT</p><h2>也可以，住进你的业务系统</h2><p>通过文件链接或 API 创建预览，在新窗口打开，或嵌入自己的页面</p></div><a class="button secondary" href="/integrated" target="_blank" rel="noopener">阅读接入说明</a></aside>
+  </main>
+  <footer class="site-footer shell"><a class="footer-brand" href="https://www.rungos.cn/" target="_blank" rel="noopener">a little thing by <strong>mashu</strong></a><span>mashu-filepreview <span class="footer-divider">/</span> 让内容，轻轻打开</span></footer>
+</body>
+</html>

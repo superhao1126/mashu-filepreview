@@ -1,0 +1,31 @@
+name: Bug 反馈
+description: 反馈文件预览异常、转换失败或接口缺陷
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: textarea
+    id: description
+    attributes:
+      label: 问题描述
+      description: 简述你遇到的异常行为以及预期结果
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: 版本与部署方式
+      placeholder: "例如：v1.1.0 / Docker (linux-amd64) / 源码运行"
+    validations:
+      required: true
+  - type: input
+    id: format
+    attributes:
+      label: 涉及的文件格式与大小
+      placeholder: "例如：.docx (3.2 MB) / .dwg / .zip"
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: 复现步骤与脱敏日志
+      description: 请附上复现步骤、错误码或脱敏后的服务端日志（注意隐藏 AppSecret、grant 与业务链接）
+    validations:
+      required: true

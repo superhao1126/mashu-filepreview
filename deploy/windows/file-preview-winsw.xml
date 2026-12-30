@@ -1,0 +1,23 @@
+<!--
+  Windows Service wrapper configuration for WinSW (https://github.com/winsw/winsw).
+  Place WinSW.exe (renamed to file-preview-service.exe) and this file (renamed to
+  file-preview-service.xml) inside your extracted offline bundle directory (e.g. D:\file-preview),
+  then run in an Administrator PowerShell:
+    .\file-preview-service.exe install
+    .\file-preview-service.exe start
+-->
+<service>
+  <id>mashu-file-preview</id>
+  <name>Mashu File Preview Service</name>
+  <description>Go-based self-hosted document and media preview service.</description>
+  <workingdirectory>%BASE%</workingdirectory>
+  <executable>%BASE%\file-preview.exe</executable>
+  <arguments>-config "%BASE%\config.json"</arguments>
+  <startmode>Automatic</startmode>
+  <stoptimeout>15 sec</stoptimeout>
+  <onfailure action="restart" delay="5 sec"/>
+  <log mode="roll-by-size">
+    <sizeThreshold>10240</sizeThreshold>
+    <keepFiles>5</keepFiles>
+  </log>
+</service>

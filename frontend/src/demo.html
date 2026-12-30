@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>mashu · 在线文档预览演示</title>
+  <link rel="icon" type="image/svg+xml" href="/assets/mashu.svg">
+  <link rel="stylesheet" href="/assets/demo.css">
+  <script type="module" src="/assets/demo.mjs"></script>
+</head>
+<body>
+  <header class="site-header">
+    <div class="site-header-inner">
+      <a class="brand" href="/" aria-label="mashu 在线预览演示">
+        <img src="/assets/mashu.svg" alt="mashu" width="30" height="30">
+        <span class="brand-name">mashu</span>
+        <span class="brand-tag">在线预览演示</span>
+      </a>
+      <nav class="site-nav" aria-label="导航">
+        <a href="https://www.rungos.cn/" target="_blank" rel="noopener noreferrer">官网 ↗</a>
+        <a href="/docs">接口文档</a>
+        <a href="/integrated">接入说明</a>
+        <button id="demo-theme-toggle" class="icon-btn" type="button" title="切换浅色 / 深色主题" aria-label="切换浅色或深色主题">☀</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="demo-main">
+    <section class="hero">
+      <h1>✨ 多格式安全文档在线预览</h1>
+      <p class="hero-sub">支持 Office / WPS / PDF / OFD / CAD / 压缩包 / 思维导图 / 流程图 / 音视频等 100+ 格式 · 零插件同源渲染 · 支持签名防泄密水印、权限控制与交互式输密</p>
+    </section>
+
+    <section class="panel" aria-labelledby="samples-heading">
+      <div class="panel-head">
+        <div>
+          <h2 id="samples-heading">官方示例 · 一键体验</h2>
+          <p class="panel-hint">免密钥直接点击即可体验各类格式与防泄密特性</p>
+        </div>
+        <div id="sample-tabs" class="filter-tabs" role="tablist" aria-label="样本分类"></div>
+      </div>
+      <div id="sample-grid" class="sample-grid" aria-live="polite">
+        <p class="empty-note">正在加载官方演示样本…</p>
+      </div>
+    </section>
+
+    <section class="panel" aria-labelledby="upload-heading">
+      <div class="panel-head">
+        <div>
+          <h2 id="upload-heading">拖入自己的文件试看</h2>
+          <p id="upload-limit-hint" class="panel-hint">单文件 ≤ 10 MiB · 无需 AppKey · 仅本人短链可见，绝不公开展示，自动叠加演示水印并定期清理</p>
+        </div>
+      </div>
+      <div id="dropzone" class="dropzone" role="button" tabindex="0" aria-label="点击或拖拽文件到此处上传预览">
+        <input id="file-input" type="file" hidden>
+        <div class="dropzone-body">
+          <span class="dropzone-title">点击选择文件，或拖拽文档到这里</span>
+          <span class="dropzone-sub">支持 docx / xlsx / pptx / pdf / dwg / dxf / ofd / zip / 7z / rar / xmind / drawio / md / 图片 / 音视频 等</span>
+        </div>
+      </div>
+      <p id="demo-feedback" class="feedback" role="status" hidden></p>
+    </section>
+
+    <section id="stage-section" class="stage-panel" aria-labelledby="stage-heading">
+      <div class="stage-toolbar">
+        <div class="policy-group">
+          <strong id="stage-heading" class="stage-title">实时预览区</strong>
+          <label class="ctrl-item">
+            <span>模式</span>
+            <span class="select-wrap">
+              <select id="opt-mode">
+                <option value="">默认</option>
+                <option value="image">图片流只读</option>
+                <option value="pdf">表格原样 PDF</option>
+              </select>
+            </span>
+          </label>
+          <label class="ctrl-check">
+            <input id="opt-wm-enabled" type="checkbox" checked>
+            <span>水印</span>
+          </label>
+          <input id="opt-wm-text" class="ctrl-input" type="text" value="mashu 在线演示\n{{"{{time}}"}}" placeholder="水印文字（支持 \n 换行和 {{"{{time}}"}}）" aria-label="自定义水印文本">
+          <input id="opt-wm-color" class="ctrl-color" type="color" value="#1e293b" title="水印颜色" aria-label="水印颜色">
+          <label class="ctrl-check"><input id="opt-allow-download" type="checkbox"><span>下载</span></label>
+          <label class="ctrl-check"><input id="opt-allow-print" type="checkbox"><span>打印</span></label>
+          <label class="ctrl-check"><input id="opt-allow-copy" type="checkbox" checked><span>复制</span></label>
+          <button id="btn-apply-policy" class="btn-chip btn-accent" type="button">应用策略</button>
+        </div>
+        <div class="iframe-actions">
+          <button id="btn-pm-theme" class="btn-chip" type="button" title="通过 postMessage 切换预览区深浅主题">切主题</button>
+          <button id="btn-pm-page2" class="btn-chip" type="button" title="通过 postMessage 跳转第 2 页">第 2 页</button>
+          <button id="btn-pm-state" class="btn-chip" type="button" title="通过 postMessage 查询预览器状态">查状态</button>
+          <a id="btn-open-tab" class="btn-chip" href="#" target="_blank" rel="noopener noreferrer" hidden>新窗口 ↗</a>
+        </div>
+      </div>
+      <div id="pm-bar" class="pm-bar" hidden>
+        <span class="pm-badge">iframe postMessage</span>
+        <span id="pm-status" class="pm-status">等待预览页回传事件…</span>
+      </div>
+      <div class="stage-frame-wrap">
+        <div id="stage-empty" class="stage-empty">
+          <p>点击上方任意官方示例，或拖入本地文件开始在线预览</p>
+        </div>
+        <iframe id="demo-frame" title="mashu 文件在线预览" referrerpolicy="no-referrer" hidden></iframe>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="site-footer-inner">
+      <span>© 2026 mashu · 版本 {{.Version}}</span>
+      <span>演示环境仅供功能体验，请勿上传涉密或个人隐私文件</span>
+    </div>
+  </footer>
+</body>
+</html>

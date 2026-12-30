@@ -1,0 +1,462 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to publish (e.g. v1.0.0)"
+        required: true
+        type: string
+
+permissions:
+  contents: write
+  packages: write
+  id-token: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    name: Verify Go & Frontend
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v6
+        with:
+          version: 12.23.0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+          cache: pnpm
+          cache-dependency-path: frontend/pnpm-lock.yaml
+
+      - name: Install frontend dependencies
+        run: pnpm --dir frontend install --frozen-lockfile --no-optional --ignore-scripts
+
+      - name: Check frontend syntax
+        run: pnpm --dir frontend run check
+
+      - name: Go vet & tests
+        run: |
+          go vet ./...
+          go test -race ./...
+
+  release-packages:
+    name: Build 6-Platform Portable ZIPs
+    needs: verify
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v6
+        with:
+          version: 12.23.0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+          cache: pnpm
+          cache-dependency-path: frontend/pnpm-lock.yaml
+
+      - name: Install PDF.js assets
+        run: pnpm --dir frontend install --frozen-lockfile --no-optional --ignore-scripts
+
+      - name: Setup QEMU for Linux ARM64 low-glibc Poppler packaging
+        uses: docker/setup-qemu-action@v3
+
+      - name: Prepare portable Poppler (pdftoppm) runtimes (Windows x64 & Linux amd64/arm64 low-glibc)
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/poppler-root"
+          python3 scripts/fetch_poppler.py --target windows-amd64 --out "$RUNNER_TEMP/poppler-root"
+          for pair in "amd64:linux/amd64" "arm64:linux/arm64"; do
+            arch="${pair%%:*}"
+            plat="${pair#*:}"
+            docker run --rm --platform "$plat" \
+              -v "$PWD/scripts/fetch_poppler.py:/work/fetch_poppler.py:ro" \
+              -v "$RUNNER_TEMP/poppler-root:/out" \
+              debian:bullseye-slim \
+              bash -euo pipefail -c "
+                printf 'deb http://archive.debian.org/debian bullseye main\ndeb http://archive.debian.org/debian-security bullseye-security main\n' > /etc/apt/sources.list
+                rm -f /etc/apt/sources.list.d/*
+                apt-get -o Acquire::Check-Valid-Until=false update
+                apt-get install -y --no-install-recommends binutils poppler-utils poppler-data python3
+                python3 /work/fetch_poppler.py --target linux-${arch} --out /out --max-glibc 2.31
+                chmod -R a+rX /out
+              "
+          done
+          ls -lh \
+            "$RUNNER_TEMP/poppler-root/windows-amd64/bin/pdftoppm.exe" \
+            "$RUNNER_TEMP/poppler-root/linux-amd64/bin/pdftoppm" \
+            "$RUNNER_TEMP/poppler-root/linux-arm64/bin/pdftoppm"
+
+      - name: Prepare portable LibreDWG (dwg2dxf) runtimes (Windows x64 & Linux amd64/arm64)
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/cad-root"
+          python3 scripts/fetch_cad.py --target windows-amd64 --out "$RUNNER_TEMP/cad-root"
+          docker run --rm \
+            -e GITHUB_TOKEN="${GITHUB_TOKEN}" \
+            -v "$PWD/scripts/fetch_cad.py:/work/fetch_cad.py:ro" \
+            -v "$RUNNER_TEMP/cad-root:/out" \
+            debian:bullseye-slim \
+            bash -euo pipefail -c '
+              printf "deb http://archive.debian.org/debian bullseye main\ndeb http://archive.debian.org/debian-security bullseye-security main\n" > /etc/apt/sources.list
+              rm -f /etc/apt/sources.list.d/*
+              apt-get -o Acquire::Check-Valid-Until=false update
+              apt-get install -y --no-install-recommends \
+                build-essential \
+                ca-certificates \
+                gcc-aarch64-linux-gnu \
+                binutils-aarch64-linux-gnu \
+                libc6-dev-arm64-cross \
+                pkg-config \
+                python3 \
+                xz-utils
+              python3 /work/fetch_cad.py --target linux-amd64 --out /out
+              python3 /work/fetch_cad.py --target linux-arm64 --out /out
+              chmod -R a+rX /out
+            '
+          ls -lh \
+            "$RUNNER_TEMP/cad-root/windows-amd64/bin/dwg2dxf.exe" \
+            "$RUNNER_TEMP/cad-root/linux-amd64/bin/dwg2dxf" \
+            "$RUNNER_TEMP/cad-root/linux-arm64/bin/dwg2dxf"
+
+      - name: Package all 6 platforms (lite ZIPs with PDF.js, Poppler, LibreDWG & api-docs.html)
+        env:
+          PREVIEW_VERSION: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
+        run: |
+          mkdir -p release-assets
+          python3 scripts/package_release.py \
+            --without-libreoffice \
+            --poppler-root "$RUNNER_TEMP/poppler-root" \
+            --cad-root "$RUNNER_TEMP/cad-root" \
+            --output release-assets
+          python3 - <<'PY'
+          from zipfile import ZipFile
+          checks = {
+              "release-assets/file-preview-linux-amd64-lite.zip": [
+                  "THIRD_PARTY_NOTICES.txt",
+                  "cad/bin/dwg2dxf",
+                  "cad/COPYING",
+                  "poppler/bin/pdftoppm",
+              ],
+              "release-assets/file-preview-linux-arm64-lite.zip": [
+                  "THIRD_PARTY_NOTICES.txt",
+                  "cad/bin/dwg2dxf",
+                  "cad/COPYING",
+                  "poppler/bin/pdftoppm",
+              ],
+              "release-assets/file-preview-windows-amd64-lite.zip": [
+                  "THIRD_PARTY_NOTICES.txt",
+                  "cad/bin/dwg2dxf.exe",
+                  "cad/bin/libredwg-0.dll",
+                  "cad/COPYING",
+                  "poppler/bin/pdftoppm.exe",
+              ],
+          }
+          for archive, required in checks.items():
+              with ZipFile(archive) as zf:
+                  names = set(zf.namelist())
+              missing = [item for item in required if item not in names]
+              if missing:
+                  raise SystemExit(f"{archive} missing required files: {missing}")
+              print(f"Verified bundle in {archive}: {required}")
+          PY
+          cp docs/api-docs.html release-assets/api-docs.html
+          cp scripts/release/THIRD_PARTY_NOTICES.txt release-assets/THIRD_PARTY_NOTICES.txt
+          curl -fsSL "https://github.com/LibreDWG/libredwg/releases/download/0.15/libredwg-0.15.tar.xz" -o release-assets/libredwg-0.15.tar.xz
+          ls -lh release-assets
+
+      - name: Upload portable ZIPs artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: release-zips
+          path: release-assets/*
+          retention-days: 1
+
+  windows-full:
+    name: Build Windows Full Bundle (with LibreOffice)
+    needs: verify
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v6
+        with:
+          version: 12.23.0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+          cache: pnpm
+          cache-dependency-path: frontend/pnpm-lock.yaml
+
+      - name: Setup Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - name: Install PDF.js assets
+        run: pnpm --dir frontend install --frozen-lockfile --no-optional --ignore-scripts
+
+      - name: Fetch & extract portable LibreOffice x86-64 for Windows
+        shell: pwsh
+        run: |
+          $loRoot = Join-Path $env:RUNNER_TEMP "lo-root"
+          python scripts/fetch_windows_libreoffice.py --out $loRoot
+
+      - name: Fetch & trim portable Poppler (pdftoppm) x86-64 for Windows
+        shell: pwsh
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $popplerRoot = Join-Path $env:RUNNER_TEMP "poppler-root"
+          python scripts/fetch_poppler.py --target windows-amd64 --out $popplerRoot
+
+      - name: Fetch & trim portable LibreDWG (dwg2dxf) x86-64 for Windows
+        shell: pwsh
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $cadRoot = Join-Path $env:RUNNER_TEMP "cad-root"
+          python scripts/fetch_cad.py --target windows-amd64 --out $cadRoot
+
+      - name: Package self-contained Windows x86-64 ZIP
+        shell: pwsh
+        env:
+          PREVIEW_VERSION: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
+        run: |
+          $loRoot = Join-Path $env:RUNNER_TEMP "lo-root"
+          $popplerRoot = Join-Path $env:RUNNER_TEMP "poppler-root"
+          $cadRoot = Join-Path $env:RUNNER_TEMP "cad-root"
+          New-Item -ItemType Directory -Force -Path release-win-full | Out-Null
+          python scripts/package_release.py `
+            --target windows-amd64 `
+            --libreoffice-root $loRoot `
+            --poppler-root $popplerRoot `
+            --require-poppler `
+            --cad-root $cadRoot `
+            --require-cad `
+            --output release-win-full
+          python -c "from zipfile import ZipFile; z = 'release-win-full/file-preview-windows-amd64.zip'; req = ['LICENSE', 'THIRD_PARTY_NOTICES.txt', 'cad/bin/dwg2dxf.exe', 'cad/bin/libredwg-0.dll', 'cad/COPYING', 'poppler/bin/pdftoppm.exe']; names = set(ZipFile(z).namelist()); miss = [x for x in req if x not in names]; assert not miss, f'{z} missing {miss}'; print('Verified full bundle:', req)"
+          Get-ChildItem release-win-full
+
+      - name: Upload Windows full bundle artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: release-windows-full
+          path: release-win-full/*
+          retention-days: 1
+
+  docker:
+    name: Build & Push Docker Image (linux-amd64)
+    needs: verify
+    runs-on: ubuntu-latest
+    outputs:
+      image_ref: ${{ steps.meta.outputs.image_ref }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Resolve release tag & GHCR image name
+        id: meta
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            TAG="${{ inputs.tag }}"
+          else
+            TAG="${GITHUB_REF_NAME}"
+          fi
+          case "$TAG" in
+            v*) ;;
+            *) echo "::error::Release tag must start with 'v' (got '$TAG')"; exit 1 ;;
+          esac
+          REPO_LOWER="$(printf '%s' "${GITHUB_REPOSITORY}" | tr '[:upper:]' '[:lower:]')"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "image_name=$REPO_LOWER" >> "$GITHUB_OUTPUT"
+          echo "image_ref=ghcr.io/${REPO_LOWER}:${TAG}" >> "$GITHUB_OUTPUT"
+
+      - name: Setup Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v6
+        with:
+          version: 12.23.0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+          cache: pnpm
+          cache-dependency-path: frontend/pnpm-lock.yaml
+
+      - name: Install PDF.js assets
+        run: pnpm --dir frontend install --frozen-lockfile --no-optional --ignore-scripts
+
+      - name: Login to GitHub Container Registry (GHCR)
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build offline Docker image & export tarball
+        env:
+          PREVIEW_IMAGE_SOURCE: https://github.com/${{ github.repository }}
+          PREVIEW_VERSION: ${{ steps.meta.outputs.tag }}
+          IMAGE_TAG: file-preview:linux-amd64
+          SKIP_EXPORT: "1"
+        run: |
+          TAG="${{ steps.meta.outputs.tag }}"
+          IMAGE_NAME="${{ steps.meta.outputs.image_name }}"
+
+          ./deploy/build-offline-image.sh linux-amd64
+
+          # Verify bundled dwg2dxf and license notices inside the built image.
+          docker run --rm --entrypoint /app/cad/bin/dwg2dxf file-preview:linux-amd64 --version
+          docker run --rm --entrypoint /bin/sh file-preview:linux-amd64 -c 'test -f /app/cad/COPYING && test -f /app/THIRD_PARTY_NOTICES.txt'
+
+          # Tag both versioned & latest images for GHCR and offline tarball convenience.
+          docker tag file-preview:linux-amd64 "file-preview:${TAG}"
+          docker tag file-preview:linux-amd64 "ghcr.io/${IMAGE_NAME}:${TAG}"
+          docker tag file-preview:linux-amd64 "ghcr.io/${IMAGE_NAME}:latest"
+
+          # Export offline tarball containing both file-preview:<tag> and file-preview:linux-amd64.
+          mkdir -p docker-assets
+          docker save "file-preview:${TAG}" "file-preview:linux-amd64" \
+            | gzip -3 > "docker-assets/file-preview-linux-amd64-${TAG}-docker.tar.gz"
+          ls -lh docker-assets
+
+      - name: Push Docker image to GHCR
+        continue-on-error: true
+        run: |
+          TAG="${{ steps.meta.outputs.tag }}"
+          IMAGE_NAME="${{ steps.meta.outputs.image_name }}"
+          docker push "ghcr.io/${IMAGE_NAME}:${TAG}"
+          docker push "ghcr.io/${IMAGE_NAME}:latest"
+
+      - name: Upload offline Docker tarball artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: release-docker
+          path: docker-assets/*
+          retention-days: 1
+
+  publish:
+    name: Publish GitHub Release
+    needs: [release-packages, windows-full, docker]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Resolve release tag
+        id: tag
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            echo "name=${{ inputs.tag }}" >> "$GITHUB_OUTPUT"
+          else
+            echo "name=${GITHUB_REF_NAME}" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Download build artifacts
+        uses: actions/download-artifact@v8
+        with:
+          path: collected
+          merge-multiple: true
+
+      - name: Generate SHA256SUMS.txt
+        working-directory: collected
+        run: |
+          sha256sum * > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+      - name: Build GitHub Release notes
+        env:
+          RELEASE_TAG: ${{ steps.tag.outputs.name }}
+          IMAGE_REF: ${{ needs.docker.outputs.image_ref }}
+        run: |
+          python3 - <<'PY'
+          import os, pathlib, re, textwrap
+
+          tag = os.environ["RELEASE_TAG"]
+          image_ref = os.environ.get("IMAGE_REF", "")
+          changelog_path = pathlib.Path("CHANGELOG.md")
+          notes = ""
+          if changelog_path.is_file():
+              text = changelog_path.read_text(encoding="utf-8")
+              pattern = rf"(?ms)^##\s+\[{re.escape(tag)}\][^\n]*\n(.*?)(?=^##\s+\[|\Z)"
+              match = re.search(pattern, text)
+              if match:
+                  notes = re.sub(r"(?:\r?\n---\s*)+\Z", "", match.group(1).strip()).strip()
+
+          delivery = textwrap.dedent(f"""\
+              ## 交付产物说明
+
+              - **Linux Docker 离线全量镜像（Linux 生产推荐，内置 LibreOffice、Poppler、LibreDWG `dwg2dxf` 与中文字体）**：`file-preview-linux-amd64-{tag}-docker.tar.gz`
+                ```sh
+                gunzip -c file-preview-linux-amd64-{tag}-docker.tar.gz | docker load
+                ```
+                或直接拉取 GHCR 镜像：`{image_ref}`
+              - **Windows 64 位免安装全量包（Windows 生产推荐，内置便携版 LibreOffice、Poppler、LibreDWG `dwg2dxf` 与运行依赖，解压双击 `start.cmd` 即用）**：`file-preview-windows-amd64.zip`
+              - **全平台轻量升级包（不含 LibreOffice；Linux `amd64`/`arm64` 与 Windows `amd64` 均已内置 `dwg2dxf` 与低 glibc 基线便携 `poppler`）**：`file-preview-<os>-<arch>-lite.zip`
+              - **独立离线接口调试台**：`api-docs.html`（可直接发给业务后端开发离线查阅与联调）
+              - **开源组件声明与 GPLv3 对应源码**：`THIRD_PARTY_NOTICES.txt` 与 `libredwg-0.15.tar.xz`（各发行包及 Docker 镜像内亦已随附 `LICENSE`、`THIRD_PARTY_NOTICES.txt` 与 `cad/COPYING`）
+              - **完整性校验**：`SHA256SUMS.txt`
+
+              > 生产部署建议通过 `config.json` 或环境变量 `PREVIEW_APP_KEY` / `PREVIEW_APP_SECRET` 固定接口凭证（留空时启动会自动生成临时凭证）。Linux Docker 容器以非 root 用户 `preview` 运行，推荐使用 Docker 命名卷持久化 `/app/data`。
+          """).strip()
+
+          body = f"{notes}\n\n---\n\n{delivery}\n" if notes else f"{delivery}\n"
+          pathlib.Path("release-body.md").write_text(body, encoding="utf-8")
+          PY
+          cat release-body.md
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v3
+        with:
+          tag_name: ${{ steps.tag.outputs.name }}
+          name: ${{ steps.tag.outputs.name }}
+          generate_release_notes: true
+          files: collected/*
+          body_path: release-body.md

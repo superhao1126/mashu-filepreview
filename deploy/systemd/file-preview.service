@@ -1,0 +1,28 @@
+[Unit]
+Description=Mashu File Preview Service
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=preview
+Group=preview
+WorkingDirectory=/opt/file-preview
+ExecStart=/opt/file-preview/file-preview -config /opt/file-preview/config.json
+Restart=on-failure
+RestartSec=5s
+TimeoutStopSec=20s
+LimitNOFILE=65535
+
+# Basic process hardening (compatible with bundled libreoffice/ and fonts/ inside /opt/file-preview).
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ReadWritePaths=/opt/file-preview/data
+
+# Optional environment overrides:
+# Environment=PREVIEW_LISTEN=0.0.0.0:7788
+# Environment=PREVIEW_LOG_LEVEL=info
+
+[Install]
+WantedBy=multi-user.target

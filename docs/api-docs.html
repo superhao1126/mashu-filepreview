@@ -1,0 +1,2303 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>文件预览服务 · 在线调试台</title>
+  <style>
+    :root {
+      --bg: #f5f7fb;
+      --surface: #ffffff;
+      --surface-alt: #f8fafd;
+      --border: #dfe5f0;
+      --text: #162136;
+      --muted: #5a6880;
+      --accent: #2554b0;
+      --accent-hover: #1c418c;
+      --accent-soft: #ecf2fe;
+      --green: #147a4b;
+      --green-bg: #e9f7f0;
+      --blue: #1a62b5;
+      --blue-bg: #e9f3fe;
+      --amber: #9b5b00;
+      --amber-bg: #fef5e5;
+      --red: #b42318;
+      --red-bg: #fdeeee;
+      --code-bg: #131b2b;
+      --code-text: #e6edf7;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      --sans: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+    }
+    *, *::before, *::after { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0;
+      font-family: var(--sans);
+      color: var(--text);
+      background: var(--bg);
+      line-height: 1.6;
+    }
+    button, input, select, textarea { font: inherit; }
+    code, pre, .mono { font-family: var(--mono); }
+
+    /* Top bar */
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 40;
+      background: #132038;
+      color: #fff;
+      border-bottom: 1px solid #223557;
+      box-shadow: 0 2px 12px rgba(10, 20, 40, .18);
+    }
+    .topbar-inner {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px 14px;
+      max-width: 1480px;
+      margin: 0 auto;
+      padding: 10px 20px;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-right: auto;
+      white-space: nowrap;
+    }
+    .brand-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: #4ade80;
+      box-shadow: 0 0 0 3px rgba(74, 222, 128, .22);
+    }
+    .brand strong { font-size: 1rem; letter-spacing: .02em; }
+    .brand span { font-size: .76rem; color: #9db2d6; padding: 2px 8px; border: 1px solid #2b426b; border-radius: 999px; }
+
+    .config-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+    .cfg-field {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      background: #1c2e4f;
+      border: 1px solid #304976;
+      border-radius: 8px;
+      padding: 4px 8px;
+    }
+    .cfg-field label {
+      font-size: .74rem;
+      color: #a9bde0;
+      white-space: nowrap;
+    }
+    .cfg-field input {
+      width: 185px;
+      border: 0;
+      background: transparent;
+      color: #fff;
+      font-size: .81rem;
+      font-family: var(--mono);
+      outline: none;
+    }
+    .cfg-field input.appkey-input { width: 165px; }
+    .cfg-field input.secret-input { width: 205px; }
+    .cfg-field input::placeholder { color: #7890b8; }
+    .top-btn {
+      padding: 6px 12px;
+      border: 1px solid #3c5d94;
+      border-radius: 8px;
+      background: #223b66;
+      color: #fff;
+      font-size: .8rem;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .top-btn:hover { background: #2c4c82; }
+    .top-btn.ghost { background: transparent; border-color: transparent; color: #b7c9e8; padding: 2px 6px; }
+    .top-btn.ghost:hover { color: #fff; }
+    .ping-badge {
+      font-size: .76rem;
+      padding: 3px 9px;
+      border-radius: 999px;
+      background: #1f3357;
+      color: #cbd8ee;
+      white-space: nowrap;
+    }
+    .ping-badge.ok { background: #145338; color: #bbf7d0; }
+    .ping-badge.fail { background: #6b1b1b; color: #fecaca; }
+
+    /* Local file notice */
+    .file-notice {
+      background: var(--amber-bg);
+      border-bottom: 1px solid #f0d29c;
+      color: #7c4a03;
+      font-size: .84rem;
+      padding: 9px 20px;
+    }
+    .file-notice-inner {
+      max-width: 1480px;
+      margin: 0 auto;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .file-notice a {
+      color: var(--accent);
+      font-weight: 650;
+      text-decoration: underline;
+    }
+
+    /* Layout */
+    .layout {
+      display: grid;
+      grid-template-columns: 268px minmax(0, 1fr);
+      max-width: 1480px;
+      margin: 0 auto;
+      min-height: calc(100vh - 58px);
+    }
+    .sidebar {
+      position: sticky;
+      top: 58px;
+      height: calc(100vh - 58px);
+      overflow-y: auto;
+      padding: 18px 14px 32px;
+      border-right: 1px solid var(--border);
+      background: var(--surface);
+    }
+    .nav-group { margin-bottom: 18px; }
+    .nav-group-title {
+      font-size: .72rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: .06em;
+      color: var(--muted);
+      padding: 0 10px 6px;
+    }
+    .nav-link {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 7px 10px;
+      border-radius: 8px;
+      color: var(--text);
+      text-decoration: none;
+      font-size: .84rem;
+      margin-bottom: 2px;
+    }
+    .nav-link:hover { background: var(--accent-soft); color: var(--accent); }
+    .nav-link .method { font-size: .65rem; min-width: 38px; padding: 1px 5px; text-align: center; }
+
+    .main {
+      padding: 24px clamp(16px, 3vw, 36px) 64px;
+      min-width: 0;
+    }
+
+    /* Method badges */
+    .method {
+      display: inline-block;
+      font-family: var(--mono);
+      font-size: .72rem;
+      font-weight: 700;
+      padding: 2px 7px;
+      border-radius: 5px;
+      letter-spacing: .03em;
+    }
+    .method-post { background: var(--green-bg); color: var(--green); }
+    .method-get { background: var(--blue-bg); color: var(--blue); }
+
+    /* Cards & sections */
+    .section-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 22px 24px;
+      margin-bottom: 22px;
+      box-shadow: 0 4px 18px rgba(22, 33, 54, .04);
+      scroll-margin-top: 74px;
+    }
+    .section-card h1 { margin: 0 0 8px; font-size: 1.55rem; letter-spacing: -.02em; }
+    .section-card h2 { margin: 0 0 10px; font-size: 1.18rem; display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+    .section-card h3 { margin: 18px 0 8px; font-size: .94rem; color: #243554; }
+    .lead { margin: 0; color: var(--muted); font-size: .92rem; }
+    .endpoint-path {
+      font-family: var(--mono);
+      font-size: .95rem;
+      color: var(--text);
+      background: var(--surface-alt);
+      border: 1px solid var(--border);
+      padding: 3px 9px;
+      border-radius: 6px;
+    }
+    .rec-tag {
+      font-size: .72rem;
+      font-weight: 700;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: #e6f6ed;
+      color: #136e42;
+    }
+    .auth-tag {
+      font-size: .72rem;
+      font-weight: 600;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: var(--accent-soft);
+      color: var(--accent);
+    }
+
+    /* Overview grid */
+    .mode-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(270px, 1fr));
+      gap: 12px;
+      margin-top: 16px;
+    }
+    .mode-box {
+      padding: 14px 16px;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      background: var(--surface-alt);
+    }
+    .mode-box strong { display: block; font-size: .9rem; margin-bottom: 4px; }
+    .mode-box p { margin: 0; font-size: .82rem; color: var(--muted); }
+
+    .callout {
+      margin-top: 14px;
+      padding: 11px 14px;
+      border-radius: 9px;
+      border: 1px solid #cfe0fb;
+      background: #f2f7ff;
+      font-size: .84rem;
+      color: #1e3a68;
+    }
+    .callout code { background: #e2ecfd; padding: 1px 5px; border-radius: 4px; font-size: .82rem; }
+
+    /* Tables */
+    .table-wrap { overflow-x: auto; margin-top: 8px; }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: .84rem;
+    }
+    th, td {
+      padding: 8px 10px;
+      border: 1px solid var(--border);
+      text-align: left;
+      vertical-align: top;
+    }
+    th { background: var(--surface-alt); font-weight: 650; color: #314261; white-space: nowrap; }
+    td code { background: #f1f4fa; padding: 1px 5px; border-radius: 4px; font-size: .8rem; }
+    .req { color: var(--red); font-weight: 700; font-size: .76rem; }
+    .opt { color: var(--muted); font-size: .76rem; }
+
+    /* Try-it playground */
+    .playground {
+      margin-top: 16px;
+      border: 1px solid #cfd9ea;
+      border-radius: 11px;
+      background: #fafcff;
+      overflow: hidden;
+    }
+    .playground-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 10px 14px;
+      background: #eef3fb;
+      border-bottom: 1px solid #d7e1f1;
+    }
+    .playground-head strong { font-size: .86rem; color: #1b3461; }
+    .playground-body { padding: 14px; }
+    .form-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 10px 14px;
+    }
+    .form-field { display: grid; gap: 4px; }
+    .form-field.full { grid-column: 1 / -1; }
+    .form-field label { font-size: .78rem; font-weight: 650; color: #344663; }
+    .form-field input[type="text"],
+    .form-field input[type="url"],
+    .form-field input[type="number"],
+    .form-field select,
+    .form-field textarea {
+      width: 100%;
+      padding: 7px 10px;
+      border: 1px solid #cbd5e6;
+      border-radius: 7px;
+      background: #fff;
+      color: var(--text);
+      font-size: .84rem;
+    }
+    .form-field input[type="file"] {
+      padding: 6px 8px;
+      border: 1px dashed #9fb3d4;
+      border-radius: 7px;
+      background: #fff;
+      font-size: .82rem;
+    }
+    .form-field input:focus, .form-field select:focus, .form-field textarea:focus {
+      outline: 2px solid rgba(37, 84, 176, .25);
+      border-color: var(--accent);
+    }
+    .check-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 14px;
+      margin-top: 10px;
+      font-size: .83rem;
+    }
+    .check-row label { display: inline-flex; align-items: center; gap: 5px; cursor: pointer; }
+
+    .btn-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      margin-top: 12px;
+    }
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 7px 14px;
+      border: 1px solid transparent;
+      border-radius: 8px;
+      font-size: .83rem;
+      font-weight: 650;
+      cursor: pointer;
+      text-decoration: none;
+    }
+    .btn-primary { background: var(--accent); color: #fff; }
+    .btn-primary:hover:not(:disabled) { background: var(--accent-hover); }
+    .btn-primary:disabled { opacity: .6; cursor: default; }
+    .btn-secondary { background: #fff; border-color: #c7d2e4; color: var(--text); }
+    .btn-secondary:hover { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
+    .btn-success { background: var(--green); color: #fff; }
+    .btn-success:hover { background: #0f623c; }
+
+    /* Response panel */
+    .resp-box {
+      margin-top: 12px;
+      border: 1px solid #d4ddec;
+      border-radius: 9px;
+      background: #fff;
+      overflow: hidden;
+    }
+    .resp-meta {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 7px 12px;
+      background: var(--surface-alt);
+      border-bottom: 1px solid var(--border);
+      font-size: .78rem;
+    }
+    .status-pill {
+      font-family: var(--mono);
+      font-weight: 700;
+      padding: 2px 8px;
+      border-radius: 999px;
+    }
+    .status-2xx { background: var(--green-bg); color: var(--green); }
+    .status-4xx { background: var(--amber-bg); color: var(--amber); }
+    .status-5xx { background: var(--red-bg); color: var(--red); }
+    .resp-body {
+      margin: 0;
+      padding: 12px;
+      background: var(--code-bg);
+      color: var(--code-text);
+      font-size: .8rem;
+      line-height: 1.55;
+      overflow-x: auto;
+      max-height: 320px;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+    .resp-actions {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 12px;
+      background: #f0faf5;
+      border-top: 1px solid #c5e6d7;
+    }
+    .preview-embed-wrap {
+      margin-top: 12px;
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      overflow: hidden;
+      background: #eef1f5;
+    }
+    .preview-embed-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 6px 12px;
+      background: #e9eff8;
+      border-bottom: 1px solid var(--border);
+      font-size: .78rem;
+    }
+    .preview-embed-wrap iframe {
+      display: block;
+      width: 100%;
+      height: 520px;
+      border: 0;
+      background: #fff;
+    }
+
+    /* Code tabs */
+    .code-block {
+      margin-top: 12px;
+      border: 1px solid #24324d;
+      border-radius: 9px;
+      overflow: hidden;
+      background: var(--code-bg);
+    }
+    .code-tabs {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 6px 10px;
+      background: #1b263c;
+      border-bottom: 1px solid #283754;
+    }
+    .code-tab-list { display: flex; gap: 4px; flex-wrap: wrap; }
+    .code-tab {
+      padding: 4px 10px;
+      border: 0;
+      border-radius: 6px;
+      background: transparent;
+      color: #9ab0d4;
+      font-size: .76rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .code-tab[aria-selected="true"] { background: #2c436b; color: #fff; }
+    .copy-code-btn {
+      padding: 3px 10px;
+      border: 1px solid #3c547d;
+      border-radius: 6px;
+      background: transparent;
+      color: #cbd8ee;
+      font-size: .74rem;
+      cursor: pointer;
+    }
+    .copy-code-btn:hover { background: #2c436b; color: #fff; }
+    .code-pre {
+      margin: 0;
+      padding: 12px 14px;
+      color: var(--code-text);
+      font-size: .79rem;
+      line-height: 1.55;
+      overflow-x: auto;
+      white-space: pre;
+    }
+
+    .filter-input {
+      width: min(320px, 100%);
+      padding: 7px 11px;
+      border: 1px solid #cbd5e6;
+      border-radius: 8px;
+      font-size: .84rem;
+      margin-bottom: 10px;
+    }
+
+    @media (max-width: 960px) {
+      .layout { grid-template-columns: 1fr; }
+      .sidebar {
+        position: static;
+        height: auto;
+        border-right: 0;
+        border-bottom: 1px solid var(--border);
+      }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <span class="brand-dot" aria-hidden="true"></span>
+        <strong>文件预览服务</strong>
+        <span>在线调试台</span>
+      </div>
+      <div class="config-bar">
+        <div class="cfg-field">
+          <label for="cfg-base">服务地址</label>
+          <input id="cfg-base" type="text" placeholder="http://127.0.0.1:7788" autocomplete="off">
+        </div>
+        <div class="cfg-field">
+          <label for="cfg-app-key">AppKey</label>
+          <input id="cfg-app-key" class="appkey-input" type="text" placeholder="fp_xxxxxxxxxxxxxxxx" autocomplete="off">
+        </div>
+        <div class="cfg-field">
+          <label for="cfg-app-secret">AppSecret</label>
+          <input id="cfg-app-secret" class="secret-input" type="password" placeholder="粘贴 64 位 AppSecret" autocomplete="off">
+          <button id="toggle-secret" class="top-btn ghost" type="button" title="显示或隐藏密钥">显示</button>
+        </div>
+        <button id="btn-ping" class="top-btn" type="button">测试连通性</button>
+        <span id="ping-badge" class="ping-badge">未检测</span>
+      </div>
+    </div>
+  </header>
+
+  <div id="file-notice" class="file-notice" hidden>
+    <div class="file-notice-inner">
+      <span>当前通过本地文件（<code>file://</code>）打开在线调试台：可离线查看全部接口文档、复制已自动填入 AppKey / AppSecret 的多语言后端代码。如需在页面内直接点「发送请求」联调全部接口（免受浏览器跨域限制），请访问在线地址：</span>
+      <a id="online-docs-link" href="http://127.0.0.1:7788/docs" target="_blank" rel="noopener">打开在线调试台 /docs</a>
+    </div>
+  </div>
+
+  <div class="layout">
+    <aside class="sidebar" aria-label="接口目录">
+      <div class="nav-group">
+        <div class="nav-group-title">快速开始</div>
+        <a class="nav-link" href="#overview">接入方式与鉴权说明</a>
+        <a class="nav-link" href="#sdk-examples">多语言完整对接示例</a>
+      </div>
+      <div class="nav-group">
+        <div class="nav-group-title">核心预览接口</div>
+        <a class="nav-link" href="#api-url"><span class="method method-post">POST</span>URL 换短时链接（推荐）</a>
+        <a class="nav-link" href="#api-upload"><span class="method method-post">POST</span>上传文件创建任务</a>
+        <a class="nav-link" href="#api-status"><span class="method method-get">GET</span>查询任务状态</a>
+        <a class="nav-link" href="#api-embed"><span class="method method-post">POST</span>签发短时嵌入链接</a>
+        <a class="nav-link" href="#api-entry"><span class="method method-post">POST</span>压缩包/邮件子文件预览</a>
+        <a class="nav-link" href="#api-artifact"><span class="method method-get">GET</span>读取就绪产物</a>
+      </div>
+      <div class="nav-group">
+        <div class="nav-group-title">运维与健康检查</div>
+        <a class="nav-link" href="#api-stats"><span class="method method-get">GET</span>运行统计与指标</a>
+        <a class="nav-link" href="#api-health"><span class="method method-get">GET</span>服务健康检查</a>
+      </div>
+      <div class="nav-group">
+        <div class="nav-group-title">参考附录</div>
+        <a class="nav-link" href="#formats">支持的文件格式</a>
+        <a class="nav-link" href="#errors">状态码与错误码对照表</a>
+      </div>
+    </aside>
+
+    <main class="main">
+      <!-- Overview -->
+      <section id="overview" class="section-card">
+        <h1>文件预览服务 · 在线调试台</h1>
+        <p class="lead">支持 Office / WPS / ODF / PDF / OFD / 表格网格 / 图片 / 文本源码 / 压缩包 / 邮件 / 思维导图 / 流程图 / EPUB / 音视频统一在线预览。修改顶部「服务地址」「AppKey」「AppSecret」后，所有在线调用按钮及下方多语言代码（Java / Spring / Go / Python / Node.js / PHP / C# / cURL）实时同步更新。</p>
+
+        <div class="mode-grid">
+          <div class="mode-box">
+            <strong>模式 A：后端传文件 URL → 换短时预览链接（推荐）</strong>
+            <p>业务后端携带 <code>X-App-Key</code> 与 <code>X-App-Secret</code> 请求头调用 <code>POST /api/v1/previews/url</code>，拿到带短时凭证（默认 15 分钟）的 <code>preview_url</code> 交给前端新窗口打开或嵌入 <code>&lt;iframe&gt;</code>。<code>AppSecret</code> 永不暴露给浏览器。</p>
+          </div>
+          <div class="mode-box">
+            <strong>模式 B：后端上传文件流 → 签发短时嵌入链接</strong>
+            <p>适合无下载地址的私有文件：业务后端先 <code>POST /api/v1/previews</code> 上传文件拿任务 <code>id</code>，再调 <code>POST /api/v1/previews/{id}/embed</code> 换取短时预览链接交给前端。</p>
+          </div>
+        </div>
+
+        <div class="callout">
+          <strong>鉴权与联调说明：</strong>
+          ① 接口凭证 <code>AppKey</code> + <code>AppSecret</code> 由服务端通过 <code>config.json</code> 或环境变量 <code>PREVIEW_APP_KEY</code> / <code>PREVIEW_APP_SECRET</code> 配置（留空时启动自动生成临时凭证），调用后端接口时通过请求头 <code>X-App-Key</code> 与 <code>X-App-Secret</code> 提交（也兼容标准 <code>Authorization: Basic base64(appKey:appSecret)</code>）；
+          ② 若源文件位于<strong>内网</strong>（如内网 MinIO / OA），需在预览服务端 <code>source_hosts</code> / <code>PREVIEW_SOURCE_HOSTS</code> 中列出准确域名或 IP；
+          ③ 若前端通过 <code>&lt;iframe&gt;</code> 跨域嵌入，需在预览服务端 <code>frame_origins</code> / <code>PREVIEW_FRAME_ORIGINS</code> 中列出业务前端完整 origin（如 <code>https://oa.example.com</code>）。
+        </div>
+      </section>
+
+      <!-- 1. POST /api/v1/previews/url -->
+      <section id="api-url" class="section-card">
+        <h2>
+          <span class="method method-post">POST</span>
+          <span class="endpoint-path">/api/v1/previews/url</span>
+          <span class="rec-tag">生产推荐</span>
+          <span class="auth-tag">X-App-Key + X-App-Secret</span>
+        </h2>
+        <p class="lead">业务后端传入源文件 HTTP/HTTPS/FTP 地址，预览服务在服务端拉取文件并创建任务，立即返回可直接打开或嵌入 iframe 的短时 <code>preview_url</code> 与 <code>expires_at</code>（新建返回 <code>202</code>，命中缓存复用返回 <code>200</code>）。预览页会自动等待后台转换完成，前端无需轮询。</p>
+
+        <h3>请求 Body（application/json）</h3>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>字段</th><th>类型</th><th>必填</th><th>说明</th></tr></thead>
+            <tbody>
+              <tr><td><code>url</code></td><td>string</td><td><span class="req">必填</span></td><td>源文件 HTTP/HTTPS/FTP 下载地址（支持原文、Base64，或配合 <code>encryption="aes"</code> 传 AES 密文）</td></tr>
+              <tr><td><code>filename</code></td><td>string</td><td><span class="opt">可选</span></td><td>带扩展名的文件名（如 <code>合同.docx</code>），当下载接口 URL 无扩展名时强烈建议指定</td></tr>
+              <tr><td><code>watermark</code></td><td>string</td><td><span class="opt">可选</span></td><td>防篡改签名水印文字（最长 512 字节，支持最多 4 行 <code>\n</code> 换行与 <code>{{time}}</code> 动态时间），签入短时 <code>grant</code> 中（改 URL 无法去掉或伪造），自动透传给压缩包子文件与邮件附件</td></tr>
+              <tr><td><code>watermarkStyle</code></td><td>object</td><td><span class="opt">可选</span></td><td>自定义水印样式（随 <code>grant</code> 签名）：<code>opacity</code>（0.05~0.60）、<code>angle</code>（-90~90）、<code>fontSize</code>（10~48）、<code>color</code>（<code>#RGB</code> / <code>#RRGGBB</code>）</td></tr>
+              <tr><td><code>allowDownload</code></td><td>boolean</td><td><span class="opt">可选</span></td><td>默认 <code>false</code>；设为 <code>true</code> 时预览页显示下载按钮并放行 <code>/artifact?download=1</code> 受控下载（图片流模式强制禁止下载）</td></tr>
+              <tr><td><code>allowPrint</code></td><td>boolean</td><td><span class="opt">可选</span></td><td>默认 <code>false</code>；设为 <code>true</code> 时显示打印按钮，否则注入防打印样式并拦截 <code>Ctrl/Cmd+P</code></td></tr>
+              <tr><td><code>allowCopy</code></td><td>boolean</td><td><span class="opt">可选</span></td><td>默认 <code>true</code>；显式传 <code>false</code> 时禁用文本选区、复制按钮、右键菜单与 <code>Ctrl/Cmd+C</code></td></tr>
+              <tr><td><code>officePreviewType</code></td><td>string</td><td><span class="opt">可选</span></td><td>预览视图模式：<code>grid</code>（表格只读网格，默认）、<code>pdf</code>（表格/文档原样 PDF 视图）、<code>image</code>（PDF/Office 逐页图片流模式，防原 PDF 下载）</td></tr>
+              <tr><td><code>page</code></td><td>int</td><td><span class="opt">可选</span></td><td>初始定位页码/工作表序号/章节序号，从 <code>1</code> 开始</td></tr>
+              <tr><td><code>highlightall</code></td><td>string</td><td><span class="opt">可选</span></td><td>自动高亮匹配的关键词（最长 256 字符）</td></tr>
+              <tr><td><code>filePassword</code></td><td>string</td><td><span class="opt">可选</span></td><td>加密 PDF、ECMA-376 加密 OOXML（DOCX/XLSX/PPTX 等）或加密压缩包（ZIP 传统/WinZip AES、7z、RAR4/RAR5）的打开密码，不落库</td></tr>
+              <tr><td><code>usePasswordCache</code></td><td>bool</td><td><span class="opt">可选</span></td><td>是否短时记住文件密码（默认 <code>false</code>，开启后按权限范围和文件内容缓存 15 分钟）</td></tr>
+              <tr><td><code>forceUpdatedCache</code></td><td>bool</td><td><span class="opt">可选</span></td><td>设为 <code>true</code> 时强制重新拉取并重新生成已就绪任务</td></tr>
+              <tr><td><code>encryption</code></td><td>string</td><td><span class="opt">可选</span></td><td>传 <code>"aes"</code> 时使用服务端配置的 <code>url_aes_key</code> 解密 <code>url</code>（AES-ECB / PKCS#7 / Base64）</td></tr>
+              <tr><td><code>kkagent</code></td><td>bool</td><td><span class="opt">可选</span></td><td>兼容参数（本服务默认服务端代理拉取，无需源文件开 CORS）</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="playground">
+          <div class="playground-head">
+            <strong>在线调用调试</strong>
+            <span class="opt">返回的 preview_url 与服务地址拼接后即可直接交给前端打开或嵌入 iframe</span>
+          </div>
+          <div class="playground-body">
+            <div class="form-grid">
+              <div class="form-field full">
+                <label for="u-url">源文件 URL *</label>
+                <input id="u-url" type="text" placeholder="https://files.example.com/download?id=123">
+              </div>
+              <div class="form-field">
+                <label for="u-filename">文件名 filename（选填）</label>
+                <input id="u-filename" type="text" placeholder="合同.docx">
+              </div>
+              <div class="form-field">
+                <label for="u-watermark">水印文字 watermark（选填）</label>
+                <input id="u-watermark" type="text" placeholder="张三 内部资料">
+              </div>
+              <div class="form-field">
+                <label for="u-page">初始页码 page（选填）</label>
+                <input id="u-page" type="number" min="1" placeholder="1">
+              </div>
+              <div class="form-field">
+                <label for="u-highlight">高亮关键词 highlightall（选填）</label>
+                <input id="u-highlight" type="text" placeholder="甲方">
+              </div>
+              <div class="form-field">
+                <label for="u-password">文件密码 filePassword（选填）</label>
+                <input id="u-password" type="text" placeholder="加密 PDF / Office / ZIP / 7z / RAR 密码">
+              </div>
+              <div class="form-field">
+                <label for="u-enc">URL 加密 encryption</label>
+                <select id="u-enc">
+                  <option value="">不加密（原文或 Base64）</option>
+                  <option value="aes">aes（AES-ECB 密文）</option>
+                </select>
+              </div>
+              <div class="form-field">
+                <label for="u-mode">预览模式 officePreviewType</label>
+                <select id="u-mode">
+                  <option value="">自动默认（表格网格 / 文档 PDF）</option>
+                  <option value="grid">grid（电子表格只读网格）</option>
+                  <option value="pdf">pdf（原样 PDF 视图）</option>
+                  <option value="image">image（逐页图片流模式）</option>
+                </select>
+              </div>
+            </div>
+            <div class="check-row">
+              <label><input id="u-force" type="checkbox"> 强制刷新缓存 (forceUpdatedCache)</label>
+              <label><input id="u-pwcache" type="checkbox"> 短时记住密码 (usePasswordCache)</label>
+            </div>
+            <div class="btn-row">
+              <button id="btn-run-url" class="btn btn-primary" type="button">发送请求</button>
+            </div>
+            <div id="resp-url" class="resp-box" hidden></div>
+            <div id="embed-url" class="preview-embed-wrap" hidden></div>
+
+            <div class="code-block" data-code-group="url">
+              <div class="code-tabs">
+                <div class="code-tab-list" role="tablist">
+                  <button class="code-tab" type="button" role="tab" aria-selected="true" data-lang="java">Java</button>
+                  <button class="code-tab" type="button" role="tab" aria-selected="false" data-lang="spring">Spring</button>
+                  <button class="code-tab" type="button" role="tab" aria-selected="false" data-lang="go">Go</button>
+                  <button class="code-tab" type="button" role="tab" aria-selected="false" data-lang="python">Python</button>
+                  <button class="code-tab" type="button" role="tab" aria-selected="false" data-lang="node">Node.js</button>
+                  <button class="code-tab" type="button" role="tab" aria-selected="false" data-lang="php">PHP</button>
+                  <button class="code-tab" type="button" role="tab" aria-selected="false" data-lang="csharp">C#</button>
+                  <button class="code-tab" type="button" role="tab" aria-selected="false" data-lang="curl">cURL</button>
+                </div>
+                <button class="copy-code-btn" type="button">复制代码</button>
+              </div>
+              <pre class="code-pre" id="code-url"></pre>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 2. POST /api/v1/previews -->
+      <section id="api-upload" class="section-card">
+        <h2>
+          <span class="method method-post">POST</span>
+          <span class="endpoint-path">/api/v1/previews</span>
+          <span class="auth-tag">X-App-Key + X-App-Secret</span>
+        </h2>
+        <p class="lead">通过 <code>multipart/form-data</code> 直接上传单个文件（表单字段名必须为 <code>file</code>）创建预览任务。适合文件仅存在于私有内网或内存中、无下载 URL 的场景。新建/重试返回 <code>202</code>，内容 SHA-256 命中已有缓存返回 <code>200</code>。拿到 <code>id</code> 后请调用 <code>POST /api/v1/previews/{id}/embed</code> 签发前端可用的短时链接。</p>
+
+        <div class="playground">
+          <div class="playground-head">
+            <strong>在线上传文件调试</strong>
+            <span class="opt">上传成功后会自动把任务 id 填入下方接口</span>
+          </div>
+          <div class="playground-body">
+            <div class="form-grid">
+              <div class="form-field full">
+                <label for="up-file">选择本地文件（字段名固定为 file）*</label>
+                <input id="up-file" type="file">
+              </div>
+            </div>
+            <div class="btn-row">
+              <button id="btn-run-upload" class="btn btn-primary" type="button">上传并创建任务</button>
+            </div>
+            <div id="resp-upload" class="resp-box" hidden></div>
+
+            <div class="code-block" data-code-group="upload">
+              <div class="code-tabs">
+                <div class="code-tab-list" role="tablist">
+                  <button class="code-tab" type="button" role="tab" aria-selected="true" data-lang="spring">Spring</button>
+                  <button class="code-tab" type="button" role="tab" aria-selected="false" data-lang="go">Go</button>
+                  <button class="code-tab" type="button" role="tab" aria-selected="false" data-lang="python">Python</button>
+                  <button class="code-tab" type="button" role="tab" aria-selected="false" data-lang="node">Node.js</button>
+                  <button class="code-tab" type="button" role="tab" aria-selected="false" data-lang="php">PHP</button>
+                  <button class="code-tab" type="button" role="tab" aria-selected="false" data-lang="csharp">C#</button>
+                  <button class="code-tab" type="button" role="tab" aria-selected="false" data-lang="curl">cURL</button>
+                </div>
+                <button class="copy-code-btn" type="button">复制代码</button>
+              </div>
+              <pre class="code-pre" id="code-upload"></pre>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 3. GET /api/v1/previews/{id} -->
+      <section id="api-status" class="section-card">
+        <h2>
+          <span class="method method-get">GET</span>
+          <span class="endpoint-path">/api/v1/previews/{id}</span>
+          <span class="auth-tag">X-App-Key/Secret 或短时 Grant</span>
+        </h2>
+        <p class="lead">查询任务处理状态（<code>waiting</code> → <code>converting</code> → <code>ready</code> / <code>failed</code>）。就绪后返回 <code>artifact_url</code>；失败时返回具体 <code>error_code</code>。</p>
+
+        <div class="playground">
+          <div class="playground-head"><strong>在线查询调试</strong></div>
+          <div class="playground-body">
+            <div class="form-grid">
+              <div class="form-field full">
+                <label for="st-id">任务 ID（32 位十六进制）*</label>
+                <input id="st-id" type="text" class="mono" placeholder="提交上传或 URL 预览后自动填入">
+              </div>
+            </div>
+            <div class="btn-row">
+              <button id="btn-run-status" class="btn btn-primary" type="button">查询状态</button>
+            </div>
+            <div id="resp-status" class="resp-box" hidden></div>
+
+            <div class="code-block" data-code-group="status">
+              <div class="code-tabs">
+                <div class="code-tab-list" role="tablist">
+                  <button class="code-tab" type="button" role="tab" aria-selected="true" data-lang="java">Java</button>
+                  <button class="code-tab" type="button" role="tab" aria-selected="false" data-lang="go">Go</button>
+                  <button class="code-tab" type="button" role="tab" aria-selected="false" data-lang="python">Python</button>
+                  <button class="code-tab" type="button" role="tab" aria-selected="false" data-lang="node">Node.js</button>
+                  <button class="code-tab" type="button" role="tab" aria-selected="false" data-lang="php">PHP</button>
+                  <button class="code-tab" type="button" role="tab" aria-selected="false" data-lang="csharp">C#</button>
+                  <button class="code-tab" type="button" role="tab" aria-selected="false" data-lang="curl">cURL</button>
+                </div>
+                <button class="copy-code-btn" type="button">复制代码</button>
+              </div>
+              <pre class="code-pre" id="code-status"></pre>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 4. POST /api/v1/previews/{id}/embed -->
+      <section id="api-embed" class="section-card">
+        <h2>
+          <span class="method method-post">POST</span>
+          <span class="endpoint-path">/api/v1/previews/{id}/embed</span>
+          <span class="auth-tag">X-App-Key + X-App-Secret</span>
+        </h2>
+        <p class="lead">为指定任务签发带短时凭证的相对预览地址（<code>url</code> 与 <code>expires_at</code>）。业务后端完成自身权限校验后调用此接口，可选在 JSON Body 中传入 <code>watermark</code>，服务端将其签入短时 <code>grant</code>（浏览器修改地址栏无法移除或伪造）。任务仍在排队或转换中时即可提前签发。</p>
+
+        <h3>请求 Body（application/json，可选）</h3>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>字段</th><th>类型</th><th>必填</th><th>说明</th></tr></thead>
+            <tbody>
+              <tr><td><code>watermark</code></td><td>string</td><td><span class="opt">可选</span></td><td>防篡改签名水印文字（最长 512 字节，支持最多 4 行 <code>\n</code> 与 <code>{{time}}</code> 动态时间），不传或传空 Body 则无水印；压缩包子文件与邮件附件自动继承</td></tr>
+              <tr><td><code>watermarkStyle</code></td><td>object</td><td><span class="opt">可选</span></td><td>自定义水印样式：<code>opacity</code>（0.05~0.60）、<code>angle</code>（-90~90）、<code>fontSize</code>（10~48）、<code>color</code>（十六进制色值）</td></tr>
+              <tr><td><code>allowDownload</code></td><td>boolean</td><td><span class="opt">可选</span></td><td>默认 <code>false</code>；开启后预览页允许受控下载（图片流模式强制禁止）</td></tr>
+              <tr><td><code>allowPrint</code></td><td>boolean</td><td><span class="opt">可选</span></td><td>默认 <code>false</code>；开启后允许打印，关闭时强制防打印保护</td></tr>
+              <tr><td><code>allowCopy</code></td><td>boolean</td><td><span class="opt">可选</span></td><td>默认 <code>true</code>；显式传 <code>false</code> 开启禁选区与防复制保护</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="playground">
+          <div class="playground-head"><strong>在线签发嵌入链接</strong></div>
+          <div class="playground-body">
+            <div class="form-grid">
+              <div class="form-field full">
+                <label for="em-id">任务 ID *</label>
+                <input id="em-id" type="text" class="mono" placeholder="32 位任务 ID">
+              </div>
+              <div class="form-field">
+                <label for="em-watermark">防篡改水印 watermark（签进 grant，选填）</label>
+                <input id="em-watermark" type="text" placeholder="内部机密">
+              </div>
+              <div class="form-field">
+                <label for="em-page">附加页码（选填）</label>
+                <input id="em-page" type="number" min="1" placeholder="1">
+              </div>
+            </div>
+            <div class="btn-row">
+              <button id="btn-run-embed" class="btn btn-primary" type="button">签发短时预览链接</button>
+            </div>
+            <div id="resp-embed" class="resp-box" hidden></div>
+            <div id="embed-preview" class="preview-embed-wrap" hidden></div>
+
+            <div class="code-block" data-code-group="embed">
+              <div class="code-tabs">
+                <div class="code-tab-list" role="tablist">
+                  <button class="code-tab" type="button" role="tab" aria-selected="true" data-lang="java">Java</button>
+                  <button class="code-tab" type="button" role="tab" aria-selected="false" data-lang="go">Go</button>
+                  <button class="code-tab" type="button" role="tab" aria-selected="false" data-lang="python">Python</button>
+                  <button class="code-tab" type="button" role="tab" aria-selected="false" data-lang="node">Node.js</button>
+                  <button class="code-tab" type="button" role="tab" aria-selected="false" data-lang="php">PHP</button>
+                  <button class="code-tab" type="button" role="tab" aria-selected="false" data-lang="csharp">C#</button>
+                  <button class="code-tab" type="button" role="tab" aria-selected="false" data-lang="curl">cURL</button>
+                </div>
+                <button class="copy-code-btn" type="button">复制代码</button>
+              </div>
+              <pre class="code-pre" id="code-embed"></pre>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 5. POST /api/v1/previews/{id}/entries/preview -->
+      <section id="api-entry" class="section-card">
+        <h2>
+          <span class="method method-post">POST</span>
+          <span class="endpoint-path">/api/v1/previews/{id}/entries/preview</span>
+          <span class="auth-tag">X-App-Key/Secret 或父任务 Grant</span>
+        </h2>
+        <p class="lead">针对已就绪的压缩包（ZIP/JAR/TAR/GZ/TGZ/7Z/RAR）或邮件（EML/MSG）任务，安全提取指定路径子文件或附件 ID 并创建子预览任务（继承父任务权限范围，且短时凭证有效期不超过父凭证）。</p>
+
+        <div class="playground">
+          <div class="playground-head"><strong>在线提取子文件调试</strong></div>
+          <div class="playground-body">
+            <div class="form-grid">
+              <div class="form-field">
+                <label for="en-id">父任务 ID（压缩包或邮件任务）*</label>
+                <input id="en-id" type="text" class="mono" placeholder="32 位任务 ID">
+              </div>
+              <div class="form-field">
+                <label for="en-path">子文件路径或附件 ID (path) *</label>
+                <input id="en-path" type="text" placeholder="docs/报价单.xlsx">
+              </div>
+            </div>
+            <div class="btn-row">
+              <button id="btn-run-entry" class="btn btn-primary" type="button">提取并创建子预览</button>
+            </div>
+            <div id="resp-entry" class="resp-box" hidden></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 6. GET /api/v1/previews/{id}/artifact -->
+      <section id="api-artifact" class="section-card">
+        <h2>
+          <span class="method method-get">GET</span>
+          <span class="endpoint-path">/api/v1/previews/{id}/artifact</span>
+          <span class="auth-tag">X-App-Key/Secret 或 Grant</span>
+        </h2>
+        <p class="lead">读取任务就绪后的预览产物（PDF、PNG、SVG、UTF-8 文本、表格/压缩包/OFD/邮件 JSON 或音视频流），完整支持 HTTP Range（<code>206 Partial Content</code>、<code>HEAD</code>）。附加 <code>?download=1</code> 可在 <code>allowDownload=true</code> 授权下以附件形式下载。任务未就绪返回 <code>409 artifact_not_ready</code>。</p>
+
+        <div class="playground">
+          <div class="playground-head"><strong>产物头信息探测 / 读取</strong></div>
+          <div class="playground-body">
+            <div class="form-grid">
+              <div class="form-field full">
+                <label for="ar-id">任务 ID *</label>
+                <input id="ar-id" type="text" class="mono" placeholder="32 位任务 ID">
+              </div>
+            </div>
+            <div class="btn-row">
+              <button id="btn-run-artifact" class="btn btn-primary" type="button">探测产物信息</button>
+            </div>
+            <div id="resp-artifact" class="resp-box" hidden></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 6.5 Unlock & Cache Management -->
+      <section id="api-unlock-cache" class="section-card">
+        <h2>
+          <span class="method method-post">POST</span>
+          <span class="endpoint-path">/api/v1/previews/{id}/unlock</span>
+          <span class="auth-tag">X-App-Key/Secret 或 Grant</span>
+        </h2>
+        <p class="lead">加密文件交互式输密解锁：未传 <code>filePassword</code> 上传加密 PDF / OOXML（DOCX/XLSX/PPTX）/ 压缩包（ZIP/7z/RAR）后，任务进入可解锁失败态（<code>pdf_encrypted</code> / <code>office_encrypted</code> / <code>archive_encrypted</code>，<code>unlockable: true</code>），预览页自动弹出输密卡片并调用此接口提交 <code>{"password":"..."}</code>。密码仅在内存单次传递不落盘；连续错误 5 次触发 5 分钟限流（<code>429</code>）；解锁成功自动继承原 <code>grant</code> 防泄密策略并清理临时加密源文件。</p>
+
+        <h2 style="margin-top:16px">
+          <span class="method method-post" style="background:#b91c1c">DELETE</span>
+          <span class="endpoint-path">/api/v1/previews/{id}</span>
+          <span class="method method-post">POST</span>
+          <span class="endpoint-path">/api/v1/cache/purge</span>
+          <span class="auth-tag">仅限 X-App-Key + X-App-Secret</span>
+        </h2>
+        <p class="lead">主动缓存失效与磁盘清理：<code>DELETE /api/v1/previews/{id}</code> 原子删除当前租户下的单条任务及产物/归档源/临时源文件，原 <code>preview_url</code> 立即返回 <code>404</code>；<code>POST /api/v1/cache/purge</code> 可传入可选 <code>{"olderThanSeconds":3600,"includeFailed":true}</code> 批量回收当前租户已就绪/失败缓存，不影响转换中的任务。</p>
+      </section>
+
+      <!-- 7. Stats & Metrics -->
+      <section id="api-stats" class="section-card">
+        <h2>
+          <span class="method method-get">GET</span>
+          <span class="endpoint-path">/api/v1/stats</span>
+          <span class="endpoint-path">/metrics</span>
+          <span class="auth-tag">仅限 X-App-Key + X-App-Secret</span>
+        </h2>
+        <p class="lead">采集服务运行状态：队列堆积与任务计数、并发上传数、缓存与 SQLite 磁盘占用、自动清理统计、LibreOffice 健康状态及按格式聚合的转换耗时与失败率。<code>/metrics</code> 返回 Prometheus 0.0.4 指标文本。</p>
+
+        <div class="playground">
+          <div class="playground-head"><strong>在线拉取运行指标</strong></div>
+          <div class="playground-body">
+            <div class="btn-row">
+              <button id="btn-run-stats" class="btn btn-primary" type="button">获取 /api/v1/stats (JSON)</button>
+              <button id="btn-run-metrics" class="btn btn-secondary" type="button">获取 /metrics (Prometheus)</button>
+            </div>
+            <div id="resp-stats" class="resp-box" hidden></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 8. Healthz -->
+      <section id="api-health" class="section-card">
+        <h2>
+          <span class="method method-get">GET</span>
+          <span class="endpoint-path">/healthz</span>
+          <span class="auth-tag">免鉴权</span>
+        </h2>
+        <p class="lead">存活与数据库探针：服务正常返回 <code>204 No Content</code>；数据库不可用返回 <code>503 Service Unavailable</code>。</p>
+        <div class="btn-row">
+          <button id="btn-run-health" class="btn btn-primary" type="button">探测 /healthz</button>
+        </div>
+        <div id="resp-health" class="resp-box" hidden></div>
+      </section>
+
+      <!-- Multi-language SDK Reference -->
+      <section id="sdk-examples" class="section-card">
+        <h2>多语言完整对接示例</h2>
+        <p class="lead">覆盖 Java、Go、Python、Node.js、PHP、C# (.NET) 等主流后端语言，实时联动顶部「服务地址」「AppKey」「AppSecret」，直接复制到业务后端即可完成对接（含 URL 换短时链接、上传文件签发链接与 AES-ECB 加密）。</p>
+        <div class="code-block" data-code-group="sdk">
+          <div class="code-tabs">
+            <div class="code-tab-list" role="tablist">
+              <button class="code-tab" type="button" role="tab" aria-selected="true" data-lang="java">Java (JDK 11+)</button>
+              <button class="code-tab" type="button" role="tab" aria-selected="false" data-lang="go">Go</button>
+              <button class="code-tab" type="button" role="tab" aria-selected="false" data-lang="python">Python</button>
+              <button class="code-tab" type="button" role="tab" aria-selected="false" data-lang="node">Node.js</button>
+              <button class="code-tab" type="button" role="tab" aria-selected="false" data-lang="php">PHP</button>
+              <button class="code-tab" type="button" role="tab" aria-selected="false" data-lang="csharp">C# (.NET)</button>
+            </div>
+            <button class="copy-code-btn" type="button">复制完整代码</button>
+          </div>
+          <pre class="code-pre" id="code-sdk"></pre>
+        </div>
+      </section>
+
+      <!-- Formats -->
+      <section id="formats" class="section-card">
+        <h2>支持的文件格式</h2>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>类别</th><th>扩展名</th><th>预览方式</th></tr></thead>
+            <tbody>
+              <tr><td>Office / WPS / ODF 文档与演示</td><td><code>.doc</code> <code>.dot</code> <code>.docx</code> <code>.docm</code> <code>.dotx</code> <code>.ppt</code> <code>.pot</code> <code>.pptx</code> <code>.pptm</code> <code>.potx</code> <code>.wps</code> <code>.wpt</code> <code>.dps</code> <code>.dpt</code> <code>.odt</code> <code>.odp</code> <code>.ott</code> <code>.otp</code> <code>.fodt</code> <code>.fodp</code> <code>.rtf</code> <code>.wmf</code> <code>.emf</code></td><td>内置 LibreOffice 禁用宏转 PDF，同源 PDF.js 分页渲染（含目录大纲、缩略图、全文搜索、旋转）</td></tr>
+              <tr><td>电子表格</td><td><code>.xlsx</code> <code>.xlsm</code> <code>.xltx</code> <code>.xls</code> <code>.xlt</code> <code>.et</code> <code>.ett</code> <code>.ods</code> <code>.ots</code> <code>.fods</code> <code>.csv</code> <code>.tsv</code></td><td>只读网格，支持合并单元格、冻结窗格/一键冻结首行、单元格详情复制与表内搜索</td></tr>
+              <tr><td>版式文档</td><td><code>.pdf</code> <code>.ofd</code></td><td>PDF 由 PDF.js 渲染；GB/T 33190 OFD 纯 Go 解析为矢量 SVG（含签章印章）</td></tr>
+              <tr><td>图片</td><td><code>.jpg</code> <code>.jpeg</code> <code>.png</code> <code>.gif</code> <code>.webp</code> <code>.bmp</code> <code>.tif</code> <code>.tiff</code> <code>.ico</code> <code>.tga</code> <code>.svg</code></td><td>滚轮缩放、拖拽平移、双击 1:1、旋转镜像；多页 TIFF 翻页；SVG 安全净化渲染</td></tr>
+              <tr><td>文本、配置与源码</td><td><code>.txt</code> <code>.log</code> <code>.md</code> <code>.json</code> <code>.xml</code> <code>.yaml</code> <code>.yml</code> <code>.ini</code> <code>.conf</code> <code>.properties</code> <code>.toml</code> <code>.sql</code> 及 20+ 常见编程语言源码</td><td>自动识别 UTF-8/UTF-16/GB18030，支持高亮/Markdown 渲染/JSON 格式化、页内搜索、换行与复制</td></tr>
+              <tr><td>压缩包</td><td><code>.zip</code> <code>.jar</code> <code>.tar</code> <code>.gz</code> <code>.gzip</code> <code>.tgz</code> <code>.7z</code> <code>.rar</code></td><td>目录树浏览、搜索过滤、子文件同权限在线预览（防 Zip Slip 与解压炸弹）</td></tr>
+              <tr><td>邮件</td><td><code>.eml</code> <code>.msg</code></td><td>解析邮件头、安全 HTML 正文、CID 内联图及附件在线预览</td></tr>
+              <tr><td>导图 / 流程图 / 电子书</td><td><code>.xmind</code> <code>.drawio</code> <code>.bpmn</code> <code>.epub</code></td><td>矢量 SVG 交互画布 / 章节目录与安全富文本阅读</td></tr>
+              <tr><td>音视频</td><td><code>.mp3</code> <code>.wav</code> <code>.m4a</code> <code>.mp4</code> <code>.webm</code></td><td>容器校验后原生播放，支持 HTTP Range（206）分段拖动、倍速与画中画</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- Errors -->
+      <section id="errors" class="section-card">
+        <h2>HTTP 状态码与业务错误码对照表</h2>
+        <p class="lead">错误响应统一为 JSON：<code>{"error": "错误码"}</code>（远程下载失败时附加 <code>source_status</code> 与 <code>message</code>）。后台转换失败体现在查询状态接口的 <code>status: "failed"</code> 与 <code>error_code</code>。</p>
+        <input id="err-filter" class="filter-input" type="search" placeholder="输入错误码或关键词快速过滤…">
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>错误码</th><th>常见 HTTP 状态</th><th>含义与排查建议</th></tr></thead>
+            <tbody id="err-tbody"></tbody>
+          </table>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script>
+    (() => {
+      const STORAGE_BASE = 'fp_docs_base_url';
+      const STORAGE_APP_KEY = 'fp_docs_app_key';
+      const STORAGE_APP_SECRET = 'fp_docs_app_secret';
+      const isFileProtocol = location.protocol === 'file:';
+
+      const baseInput = document.querySelector('#cfg-base');
+      const appKeyInput = document.querySelector('#cfg-app-key');
+      const appSecretInput = document.querySelector('#cfg-app-secret');
+      const toggleSecretBtn = document.querySelector('#toggle-secret');
+      const pingBtn = document.querySelector('#btn-ping');
+      const pingBadge = document.querySelector('#ping-badge');
+      const fileNotice = document.querySelector('#file-notice');
+      const onlineDocsLink = document.querySelector('#online-docs-link');
+
+      const defaultBase = isFileProtocol ? 'http://127.0.0.1:7788' : location.origin;
+      try {
+        baseInput.value = isFileProtocol
+          ? (localStorage.getItem(STORAGE_BASE) || defaultBase)
+          : location.origin;
+        appKeyInput.value = localStorage.getItem(STORAGE_APP_KEY) || '';
+        appSecretInput.value = localStorage.getItem(STORAGE_APP_SECRET) || '';
+      } catch {
+        baseInput.value = defaultBase;
+      }
+
+      if (isFileProtocol) fileNotice.hidden = false;
+
+      function getBase() { return (baseInput.value.trim() || defaultBase).replace(/\/+$/, ''); }
+      function getAppKey() { return appKeyInput.value.trim(); }
+      function getAppSecret() { return appSecretInput.value.trim(); }
+      function displayAppKey() { return getAppKey() || 'fp_xxxxxxxxxxxxxxxx'; }
+      function displayAppSecret() { return getAppSecret() || 'YOUR_64_HEX_APP_SECRET'; }
+
+      function saveConfig() {
+        try {
+          localStorage.setItem(STORAGE_BASE, getBase());
+          localStorage.setItem(STORAGE_APP_KEY, getAppKey());
+          localStorage.setItem(STORAGE_APP_SECRET, getAppSecret());
+        } catch { /* ignore */ }
+        if (onlineDocsLink) onlineDocsLink.href = `${getBase()}/docs`;
+        refreshAllSnippets();
+      }
+
+      baseInput.addEventListener('input', saveConfig);
+      appKeyInput.addEventListener('input', saveConfig);
+      appSecretInput.addEventListener('input', saveConfig);
+      toggleSecretBtn.addEventListener('click', () => {
+        const hidden = appSecretInput.type === 'password';
+        appSecretInput.type = hidden ? 'text' : 'password';
+        toggleSecretBtn.textContent = hidden ? '隐藏' : '显示';
+      });
+
+      function authHeaders(extra = {}) {
+        const h = { ...extra };
+        const ak = getAppKey();
+        const as = getAppSecret();
+        if (ak) h['X-App-Key'] = ak;
+        if (as) h['X-App-Secret'] = as;
+        return h;
+      }
+
+      function syncJobID(id) {
+        if (!id || !/^[0-9a-f]{32}$/.test(id)) return;
+        for (const sel of ['#st-id', '#em-id', '#en-id', '#ar-id']) {
+          const el = document.querySelector(sel);
+          if (el) el.value = id;
+        }
+        refreshAllSnippets();
+      }
+
+      async function copyText(text, btn) {
+        try {
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            await navigator.clipboard.writeText(text);
+          } else {
+            const ta = document.createElement('textarea');
+            ta.value = text;
+            ta.setAttribute('readonly', '');
+            ta.style.position = 'fixed';
+            ta.style.left = '-9999px';
+            document.body.append(ta);
+            ta.select();
+            document.execCommand('copy');
+            ta.remove();
+          }
+          if (btn) {
+            const old = btn.textContent;
+            btn.textContent = '已复制';
+            setTimeout(() => { btn.textContent = old; }, 1500);
+          }
+        } catch {
+          if (btn) btn.textContent = '复制失败';
+        }
+      }
+
+      function renderResponse(container, { status, elapsed, headersText, bodyText, previewFullURL, embedTarget }) {
+        container.replaceChildren();
+        const meta = document.createElement('div');
+        meta.className = 'resp-meta';
+
+        const left = document.createElement('div');
+        const pill = document.createElement('span');
+        pill.className = `status-pill ${status >= 200 && status < 300 ? 'status-2xx' : status >= 400 && status < 500 ? 'status-4xx' : 'status-5xx'}`;
+        pill.textContent = status > 0 ? `HTTP ${status}` : '请求失败';
+        left.append(pill);
+        if (elapsed !== undefined) {
+          const ms = document.createElement('span');
+          ms.style.marginLeft = '8px';
+          ms.style.color = '#5a6880';
+          ms.textContent = `耗时 ${elapsed} ms`;
+          left.append(ms);
+        }
+
+        const copyBtn = document.createElement('button');
+        copyBtn.type = 'button';
+        copyBtn.className = 'btn btn-secondary';
+        copyBtn.style.padding = '3px 9px';
+        copyBtn.style.fontSize = '.74rem';
+        copyBtn.textContent = '复制响应';
+        copyBtn.addEventListener('click', () => void copyText(bodyText, copyBtn));
+
+        meta.append(left, copyBtn);
+        container.append(meta);
+
+        const pre = document.createElement('pre');
+        pre.className = 'resp-body';
+        pre.textContent = headersText ? `${headersText}\n\n${bodyText}` : bodyText;
+        container.append(pre);
+
+        if (previewFullURL) {
+          const bar = document.createElement('div');
+          bar.className = 'resp-actions';
+
+          const openLink = document.createElement('a');
+          openLink.className = 'btn btn-success';
+          openLink.href = previewFullURL;
+          openLink.target = '_blank';
+          openLink.rel = 'noopener';
+          openLink.textContent = '新窗口打开预览';
+          bar.append(openLink);
+
+          if (embedTarget) {
+            const embedBtn = document.createElement('button');
+            embedBtn.type = 'button';
+            embedBtn.className = 'btn btn-secondary';
+            embedBtn.textContent = '在当前页 iframe 预览';
+            embedBtn.addEventListener('click', () => showInlineIframe(embedTarget, previewFullURL));
+            bar.append(embedBtn);
+          }
+
+          const copyUrlBtn = document.createElement('button');
+          copyUrlBtn.type = 'button';
+          copyUrlBtn.className = 'btn btn-secondary';
+          copyUrlBtn.textContent = '复制完整预览链接';
+          copyUrlBtn.addEventListener('click', () => void copyText(previewFullURL, copyUrlBtn));
+          bar.append(copyUrlBtn);
+
+          container.append(bar);
+        }
+        container.hidden = false;
+      }
+
+      function showInlineIframe(target, url) {
+        target.replaceChildren();
+        const bar = document.createElement('div');
+        bar.className = 'preview-embed-bar';
+        const label = document.createElement('span');
+        label.className = 'mono';
+        label.textContent = 'iframe 预览：' + url;
+        label.style.overflow = 'hidden';
+        label.style.textOverflow = 'ellipsis';
+        label.style.whiteSpace = 'nowrap';
+        const closeBtn = document.createElement('button');
+        closeBtn.type = 'button';
+        closeBtn.className = 'btn btn-secondary';
+        closeBtn.style.padding = '2px 8px';
+        closeBtn.style.fontSize = '.74rem';
+        closeBtn.textContent = '收起预览';
+        closeBtn.addEventListener('click', () => { target.hidden = true; target.replaceChildren(); });
+        bar.append(label, closeBtn);
+
+        const iframe = document.createElement('iframe');
+        iframe.title = '在线预览结果';
+        iframe.referrerPolicy = 'no-referrer';
+        iframe.src = url;
+        target.append(bar, iframe);
+        target.hidden = false;
+      }
+
+      function formatFetchError(err) {
+        if (isFileProtocol) {
+          return `请求被浏览器拦截（${err?.message || 'Failed to fetch'}）。\n\n原因：当前通过本地文件 file:// 打开，浏览器同源策略会阻止跨源 fetch 请求。\n解决方式：\n  1. 直接在浏览器访问在线调试台：${getBase()}/docs （同源零跨域限制，所有按钮一键可调）\n  2. 或复制下方已自动填入 AppKey / AppSecret 的多语言代码直接调用`;
+        }
+        return `网络请求失败：${err?.message || err}\n请确认服务地址（${getBase()}）可访问且服务已启动。`;
+      }
+
+      async function runJSONFetch(container, url, options, { embedTarget } = {}) {
+        const start = performance.now();
+        try {
+          const resp = await fetch(url, { credentials: 'omit', ...options });
+          const elapsed = Math.round(performance.now() - start);
+          const raw = await resp.text();
+          let formatted = raw;
+          let parsed = null;
+          try {
+            parsed = JSON.parse(raw);
+            formatted = JSON.stringify(parsed, null, 2);
+          } catch { /* plain text */ }
+
+          let previewFullURL = '';
+          if (parsed && typeof parsed === 'object') {
+            if (parsed.id) syncJobID(parsed.id);
+            if (resp.ok && typeof parsed.preview_url === 'string' && parsed.preview_url.includes('grant=')) {
+              previewFullURL = getBase() + parsed.preview_url;
+            } else if (resp.ok && typeof parsed.url === 'string' && parsed.url.startsWith('/preview/')) {
+              previewFullURL = getBase() + parsed.url;
+            }
+          }
+          renderResponse(container, {
+            status: resp.status,
+            elapsed,
+            bodyText: formatted || '(空响应体)',
+            previewFullURL,
+            embedTarget,
+          });
+          return { resp, parsed };
+        } catch (err) {
+          renderResponse(container, {
+            status: 0,
+            elapsed: Math.round(performance.now() - start),
+            bodyText: formatFetchError(err),
+          });
+          return null;
+        }
+      }
+
+      async function pingHealth(respContainer = null) {
+        pingBadge.className = 'ping-badge';
+        pingBadge.textContent = '检测中…';
+        const start = performance.now();
+        try {
+          const resp = await fetch(`${getBase()}/healthz`, { credentials: 'omit' });
+          const elapsed = Math.round(performance.now() - start);
+          if (resp.status === 204) {
+            pingBadge.className = 'ping-badge ok';
+            pingBadge.textContent = `在线 (${elapsed}ms)`;
+          } else {
+            pingBadge.className = 'ping-badge fail';
+            pingBadge.textContent = `异常 HTTP ${resp.status}`;
+          }
+          if (respContainer) {
+            renderResponse(respContainer, {
+              status: resp.status,
+              elapsed,
+              bodyText: resp.status === 204 ? '204 No Content（服务运行正常，数据库连接正常）' : await resp.text(),
+            });
+          }
+        } catch (err) {
+          pingBadge.className = 'ping-badge fail';
+          pingBadge.textContent = isFileProtocol ? '本地受 CORS 限制' : '连接失败';
+          if (respContainer) {
+            renderResponse(respContainer, { status: 0, bodyText: formatFetchError(err) });
+          }
+        }
+      }
+
+      pingBtn.addEventListener('click', () => void pingHealth());
+      document.querySelector('#btn-run-health').addEventListener('click', () => {
+        void pingHealth(document.querySelector('#resp-health'));
+      });
+
+      function buildURLPayload() {
+        const payload = { url: document.querySelector('#u-url').value.trim() || 'https://files.example.com/download?id=123' };
+        const filename = document.querySelector('#u-filename').value.trim();
+        const watermark = document.querySelector('#u-watermark').value.trim();
+        const page = Number(document.querySelector('#u-page').value);
+        const highlight = document.querySelector('#u-highlight').value.trim();
+        const pw = document.querySelector('#u-password').value;
+        const enc = document.querySelector('#u-enc').value;
+        const mode = document.querySelector('#u-mode').value;
+        if (filename) payload.filename = filename;
+        if (watermark) payload.watermark = watermark;
+        if (Number.isInteger(page) && page > 0) payload.page = page;
+        if (highlight) payload.highlightall = highlight;
+        if (pw) payload.filePassword = pw;
+        if (enc) payload.encryption = enc;
+        if (mode) payload.officePreviewType = mode;
+        if (document.querySelector('#u-force').checked) payload.forceUpdatedCache = true;
+        if (document.querySelector('#u-pwcache').checked) payload.usePasswordCache = true;
+        return payload;
+      }
+
+      document.querySelector('#btn-run-url').addEventListener('click', () => {
+        const urlVal = document.querySelector('#u-url').value.trim();
+        if (!urlVal) {
+          renderResponse(document.querySelector('#resp-url'), { status: 0, bodyText: '请先填写源文件 URL。' });
+          return;
+        }
+        void runJSONFetch(
+          document.querySelector('#resp-url'),
+          `${getBase()}/api/v1/previews/url`,
+          {
+            method: 'POST',
+            headers: authHeaders({ 'Content-Type': 'application/json' }),
+            body: JSON.stringify(buildURLPayload()),
+          },
+          { embedTarget: document.querySelector('#embed-url') },
+        );
+      });
+
+      document.querySelector('#btn-run-upload').addEventListener('click', () => {
+        const file = document.querySelector('#up-file').files?.[0];
+        if (!file) {
+          renderResponse(document.querySelector('#resp-upload'), { status: 0, bodyText: '请先选择一个要上传的文件。' });
+          return;
+        }
+        const fd = new FormData();
+        fd.append('file', file, file.name);
+        void runJSONFetch(
+          document.querySelector('#resp-upload'),
+          `${getBase()}/api/v1/previews`,
+          { method: 'POST', headers: authHeaders(), body: fd },
+        );
+      });
+
+      document.querySelector('#btn-run-status').addEventListener('click', () => {
+        const id = document.querySelector('#st-id').value.trim();
+        if (!id) {
+          renderResponse(document.querySelector('#resp-status'), { status: 0, bodyText: '请先填写任务 ID。' });
+          return;
+        }
+        void runJSONFetch(
+          document.querySelector('#resp-status'),
+          `${getBase()}/api/v1/previews/${encodeURIComponent(id)}`,
+          { method: 'GET', headers: authHeaders() },
+        );
+      });
+
+      document.querySelector('#btn-run-embed').addEventListener('click', async () => {
+        const id = document.querySelector('#em-id').value.trim();
+        if (!id) {
+          renderResponse(document.querySelector('#resp-embed'), { status: 0, bodyText: '请先填写任务 ID。' });
+          return;
+        }
+        const wm = document.querySelector('#em-watermark').value.trim();
+        const fetchOpts = wm
+          ? { method: 'POST', headers: authHeaders({ 'Content-Type': 'application/json' }), body: JSON.stringify({ watermark: wm }) }
+          : { method: 'POST', headers: authHeaders() };
+        const res = await runJSONFetch(
+          document.querySelector('#resp-embed'),
+          `${getBase()}/api/v1/previews/${encodeURIComponent(id)}/embed`,
+          fetchOpts,
+          { embedTarget: document.querySelector('#embed-preview') },
+        );
+        if (res?.resp?.ok && res.parsed?.url) {
+          const pg = document.querySelector('#em-page').value.trim();
+          if (pg) {
+            const extra = new URL(getBase() + res.parsed.url);
+            extra.searchParams.set('page', pg);
+            renderResponse(document.querySelector('#resp-embed'), {
+              status: res.resp.status,
+              bodyText: JSON.stringify({ ...res.parsed, full_url: extra.toString() }, null, 2),
+              previewFullURL: extra.toString(),
+              embedTarget: document.querySelector('#embed-preview'),
+            });
+          }
+        }
+      });
+
+      document.querySelector('#btn-run-entry').addEventListener('click', () => {
+        const id = document.querySelector('#en-id').value.trim();
+        const path = document.querySelector('#en-path').value.trim();
+        if (!id || !path) {
+          renderResponse(document.querySelector('#resp-entry'), { status: 0, bodyText: '请填写父任务 ID 与子文件路径 / 附件 ID。' });
+          return;
+        }
+        void runJSONFetch(
+          document.querySelector('#resp-entry'),
+          `${getBase()}/api/v1/previews/${encodeURIComponent(id)}/entries/preview`,
+          {
+            method: 'POST',
+            headers: authHeaders({ 'Content-Type': 'application/json' }),
+            body: JSON.stringify({ path }),
+          },
+        );
+      });
+
+      document.querySelector('#btn-run-artifact').addEventListener('click', async () => {
+        const id = document.querySelector('#ar-id').value.trim();
+        const target = document.querySelector('#resp-artifact');
+        if (!id) {
+          renderResponse(target, { status: 0, bodyText: '请先填写任务 ID。' });
+          return;
+        }
+        const start = performance.now();
+        try {
+          const resp = await fetch(`${getBase()}/api/v1/previews/${encodeURIComponent(id)}/artifact`, {
+            method: 'HEAD',
+            headers: authHeaders(),
+            credentials: 'omit',
+          });
+          const elapsed = Math.round(performance.now() - start);
+          const lines = [];
+          for (const h of ['content-type', 'content-length', 'accept-ranges', 'content-disposition']) {
+            const v = resp.headers.get(h);
+            if (v) lines.push(`${h}: ${v}`);
+          }
+          renderResponse(target, {
+            status: resp.status,
+            elapsed,
+            bodyText: lines.join('\n') || (resp.ok ? '产物已就绪' : `HTTP ${resp.status}`),
+          });
+        } catch (err) {
+          renderResponse(target, { status: 0, bodyText: formatFetchError(err) });
+        }
+      });
+
+      document.querySelector('#btn-run-stats').addEventListener('click', () => {
+        void runJSONFetch(document.querySelector('#resp-stats'), `${getBase()}/api/v1/stats`, {
+          method: 'GET',
+          headers: authHeaders(),
+        });
+      });
+      document.querySelector('#btn-run-metrics').addEventListener('click', () => {
+        void runJSONFetch(document.querySelector('#resp-stats'), `${getBase()}/metrics`, {
+          method: 'GET',
+          headers: authHeaders(),
+        });
+      });
+
+      // Dynamic Code Generators (Java / Spring / Go / Python / Node.js / PHP / C# / cURL)
+      const activeLang = { url: 'java', upload: 'spring', status: 'java', embed: 'java', sdk: 'java' };
+
+      function escapeStr(s) {
+        return String(s).replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/\n/g, '\\n');
+      }
+
+      function generateURLCode(lang) {
+        const base = getBase();
+        const ak = displayAppKey();
+        const as = displayAppSecret();
+        const payload = buildURLPayload();
+        const jsonPretty = JSON.stringify(payload, null, 2);
+        const jsonCompact = JSON.stringify(payload);
+        if (lang === 'curl') {
+          return `curl -fsS -X POST "${base}/api/v1/previews/url" \\\n`
+            + `  -H "X-App-Key: ${ak}" \\\n`
+            + `  -H "X-App-Secret: ${as}" \\\n`
+            + `  -H "Content-Type: application/json" \\\n`
+            + `  -d '${jsonCompact}'`;
+        }
+        if (lang === 'spring') {
+          return `RestTemplate rest = new RestTemplate();\n`
+            + `HttpHeaders headers = new HttpHeaders();\n`
+            + `headers.set("X-App-Key", "${escapeStr(ak)}");\n`
+            + `headers.set("X-App-Secret", "${escapeStr(as)}");\n`
+            + `headers.setContentType(MediaType.APPLICATION_JSON);\n\n`
+            + `Map<String, Object> body = new LinkedHashMap<>();\n`
+            + Object.entries(payload).map(([k, v]) =>
+                `body.put("${escapeStr(k)}", ${typeof v === 'string' ? `"${escapeStr(v)}"` : String(v)});`
+              ).join('\n')
+            + `\n\nResponseEntity<Map> resp = rest.postForEntity(\n`
+            + `    "${escapeStr(base)}/api/v1/previews/url",\n`
+            + `    new HttpEntity<>(body, headers),\n`
+            + `    Map.class\n`
+            + `);\n`
+            + `String fullPreviewUrl = "${escapeStr(base)}" + resp.getBody().get("preview_url");`;
+        }
+        if (lang === 'go') {
+          return `payload := map[string]any{\n`
+            + Object.entries(payload).map(([k, v]) =>
+                `    "${escapeStr(k)}": ${typeof v === 'string' ? `"${escapeStr(v)}"` : String(v)},`
+              ).join('\n')
+            + `\n}\nbody, _ := json.Marshal(payload)\n`
+            + `req, _ := http.NewRequest("POST", "${escapeStr(base)}/api/v1/previews/url", bytes.NewReader(body))\n`
+            + `req.Header.Set("X-App-Key", "${escapeStr(ak)}")\n`
+            + `req.Header.Set("X-App-Secret", "${escapeStr(as)}")\n`
+            + `req.Header.Set("Content-Type", "application/json")\n`
+            + `resp, err := (&http.Client{Timeout: 65 * time.Second}).Do(req)`;
+        }
+        if (lang === 'python') {
+          const pyEntries = Object.entries(payload).map(([k, v]) => {
+            const val = typeof v === 'boolean' ? (v ? 'True' : 'False') : typeof v === 'string' ? `"${escapeStr(v)}"` : String(v);
+            return `    "${escapeStr(k)}": ${val},`;
+          }).join('\n');
+          return `import requests\n\n`
+            + `resp = requests.post(\n`
+            + `    "${escapeStr(base)}/api/v1/previews/url",\n`
+            + `    headers={\n`
+            + `        "X-App-Key": "${escapeStr(ak)}",\n`
+            + `        "X-App-Secret": "${escapeStr(as)}",\n`
+            + `    },\n`
+            + `    json={\n${pyEntries}\n    },\n`
+            + `    timeout=65,\n`
+            + `)\nresp.raise_for_status()\n`
+            + `full_preview_url = "${escapeStr(base)}" + resp.json()["preview_url"]`;
+        }
+        if (lang === 'node') {
+          return `const resp = await fetch("${escapeStr(base)}/api/v1/previews/url", {\n`
+            + `  method: "POST",\n`
+            + `  headers: {\n`
+            + `    "X-App-Key": "${escapeStr(ak)}",\n`
+            + `    "X-App-Secret": "${escapeStr(as)}",\n`
+            + `    "Content-Type": "application/json",\n`
+            + `  },\n`
+            + `  body: JSON.stringify(${jsonPretty.replace(/\n/g, '\n  ')}),\n`
+            + `});\n`
+            + `if (!resp.ok) throw new Error(await resp.text());\n`
+            + `const data = await resp.json();\n`
+            + `const fullPreviewUrl = "${escapeStr(base)}" + data.preview_url;`;
+        }
+        if (lang === 'php') {
+          const phpEntries = Object.entries(payload).map(([k, v]) => {
+            const val = typeof v === 'string' ? `'${String(v).replace(/\\/g, '\\\\').replace(/'/g, "\\'")}'` : String(v);
+            return `    '${escapeStr(k)}' => ${val},`;
+          }).join('\n');
+          return `$ch = curl_init('${escapeStr(base)}/api/v1/previews/url');\n`
+            + `curl_setopt_array($ch, [\n`
+            + `    CURLOPT_POST => true,\n`
+            + `    CURLOPT_RETURNTRANSFER => true,\n`
+            + `    CURLOPT_TIMEOUT => 65,\n`
+            + `    CURLOPT_HTTPHEADER => [\n`
+            + `        'X-App-Key: ${escapeStr(ak)}',\n`
+            + `        'X-App-Secret: ${escapeStr(as)}',\n`
+            + `        'Content-Type: application/json',\n`
+            + `    ],\n`
+            + `    CURLOPT_POSTFIELDS => json_encode([\n${phpEntries}\n    ], JSON_UNESCAPED_UNICODE),\n`
+            + `]);\n`
+            + `$data = json_decode(curl_exec($ch), true);\n`
+            + `$fullPreviewUrl = '${escapeStr(base)}' . $data['preview_url'];`;
+        }
+        if (lang === 'csharp') {
+          return `using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(65) };\n`
+            + `http.DefaultRequestHeaders.Add("X-App-Key", "${escapeStr(ak)}");\n`
+            + `http.DefaultRequestHeaders.Add("X-App-Secret", "${escapeStr(as)}");\n`
+            + `var json = """\n${jsonPretty}\n""";\n`
+            + `using var resp = await http.PostAsync(\n`
+            + `    "${escapeStr(base)}/api/v1/previews/url",\n`
+            + `    new StringContent(json, Encoding.UTF8, "application/json")\n`
+            + `);\n`
+            + `resp.EnsureSuccessStatusCode();\n`
+            + `var body = await resp.Content.ReadAsStringAsync(); // 解析 preview_url 拼接服务地址`;
+        }
+        return `HttpClient client = HttpClient.newBuilder()\n`
+          + `    .connectTimeout(Duration.ofSeconds(10))\n`
+          + `    .build();\n\n`
+          + `String json = """\n${jsonPretty}\n""";\n\n`
+          + `HttpRequest req = HttpRequest.newBuilder()\n`
+          + `    .uri(URI.create("${escapeStr(base)}/api/v1/previews/url"))\n`
+          + `    .timeout(Duration.ofSeconds(65))\n`
+          + `    .header("X-App-Key", "${escapeStr(ak)}")\n`
+          + `    .header("X-App-Secret", "${escapeStr(as)}")\n`
+          + `    .header("Content-Type", "application/json")\n`
+          + `    .POST(HttpRequest.BodyPublishers.ofString(json))\n`
+          + `    .build();\n\n`
+          + `HttpResponse<String> resp = client.send(req, HttpResponse.BodyHandlers.ofString());\n`
+          + `// 200（命中缓存）或 202（新建任务），从 JSON 中读取 preview_url 拼接服务地址返回前端\n`
+          + `System.out.println(resp.statusCode() + " " + resp.body());`;
+      }
+
+      function generateUploadCode(lang) {
+        const base = getBase();
+        const ak = displayAppKey();
+        const as = displayAppSecret();
+        if (lang === 'curl') {
+          return `curl -fsS -X POST "${base}/api/v1/previews" \\\n`
+            + `  -H "X-App-Key: ${ak}" \\\n`
+            + `  -H "X-App-Secret: ${as}" \\\n`
+            + `  -F "file=@./合同.docx"`;
+        }
+        if (lang === 'go') {
+          return `var buf bytes.Buffer\n`
+            + `mw := multipart.NewWriter(&buf)\n`
+            + `part, _ := mw.CreateFormFile("file", "合同.docx")\n`
+            + `f, _ := os.Open("./合同.docx"); defer f.Close()\n`
+            + `_, _ = io.Copy(part, f)\n`
+            + `_ = mw.Close()\n\n`
+            + `req, _ := http.NewRequest("POST", "${escapeStr(base)}/api/v1/previews", &buf)\n`
+            + `req.Header.Set("X-App-Key", "${escapeStr(ak)}")\n`
+            + `req.Header.Set("X-App-Secret", "${escapeStr(as)}")\n`
+            + `req.Header.Set("Content-Type", mw.FormDataContentType())\n`
+            + `resp, err := http.DefaultClient.Do(req)`;
+        }
+        if (lang === 'python') {
+          return `import requests\n\n`
+            + `with open("合同.docx", "rb") as f:\n`
+            + `    resp = requests.post(\n`
+            + `        "${escapeStr(base)}/api/v1/previews",\n`
+            + `        headers={"X-App-Key": "${escapeStr(ak)}", "X-App-Secret": "${escapeStr(as)}"},\n`
+            + `        files={"file": ("合同.docx", f)},\n`
+            + `        timeout=60,\n`
+            + `    )\n`
+            + `resp.raise_for_status()\n`
+            + `job_id = resp.json()["id"]`;
+        }
+        if (lang === 'node') {
+          return `import fs from "node:fs";\n\n`
+            + `const form = new FormData();\n`
+            + `form.append("file", new Blob([fs.readFileSync("./合同.docx")]), "合同.docx");\n`
+            + `const resp = await fetch("${escapeStr(base)}/api/v1/previews", {\n`
+            + `  method: "POST",\n`
+            + `  headers: { "X-App-Key": "${escapeStr(ak)}", "X-App-Secret": "${escapeStr(as)}" },\n`
+            + `  body: form,\n`
+            + `});\n`
+            + `const { id } = await resp.json();`;
+        }
+        if (lang === 'php') {
+          return `$ch = curl_init('${escapeStr(base)}/api/v1/previews');\n`
+            + `curl_setopt_array($ch, [\n`
+            + `    CURLOPT_POST => true,\n`
+            + `    CURLOPT_RETURNTRANSFER => true,\n`
+            + `    CURLOPT_HTTPHEADER => ['X-App-Key: ${escapeStr(ak)}', 'X-App-Secret: ${escapeStr(as)}'],\n`
+            + `    CURLOPT_POSTFIELDS => ['file' => new CURLFile('./合同.docx')],\n`
+            + `]);\n`
+            + `$jobId = json_decode(curl_exec($ch), true)['id'];`;
+        }
+        if (lang === 'csharp') {
+          return `using var http = new HttpClient();\n`
+            + `http.DefaultRequestHeaders.Add("X-App-Key", "${escapeStr(ak)}");\n`
+            + `http.DefaultRequestHeaders.Add("X-App-Secret", "${escapeStr(as)}");\n`
+            + `using var form = new MultipartFormDataContent();\n`
+            + `form.Add(new StreamContent(File.OpenRead("合同.docx")), "file", "合同.docx");\n`
+            + `using var resp = await http.PostAsync("${escapeStr(base)}/api/v1/previews", form);\n`
+            + `var body = await resp.Content.ReadAsStringAsync();`;
+        }
+        return `RestTemplate rest = new RestTemplate();\n`
+          + `HttpHeaders headers = new HttpHeaders();\n`
+          + `headers.set("X-App-Key", "${escapeStr(ak)}");\n`
+          + `headers.set("X-App-Secret", "${escapeStr(as)}");\n`
+          + `headers.setContentType(MediaType.MULTIPART_FORM_DATA);\n\n`
+          + `MultiValueMap<String, Object> body = new LinkedMultiValueMap<>();\n`
+          + `body.add("file", new FileSystemResource("/path/to/合同.docx"));\n\n`
+          + `ResponseEntity<Map> uploadResp = rest.postForEntity(\n`
+          + `    "${escapeStr(base)}/api/v1/previews",\n`
+          + `    new HttpEntity<>(body, headers),\n`
+          + `    Map.class\n`
+          + `);\n`
+          + `String jobId = (String) uploadResp.getBody().get("id");\n`
+          + `// 下一步调用 POST /api/v1/previews/{id}/embed 换取前端短时预览链接`;
+      }
+
+      function generateStatusCode(lang) {
+        const base = getBase();
+        const ak = displayAppKey();
+        const as = displayAppSecret();
+        const id = document.querySelector('#st-id').value.trim() || '{id}';
+        if (lang === 'curl') {
+          return `curl -fsS "${base}/api/v1/previews/${id}" \\\n`
+            + `  -H "X-App-Key: ${ak}" \\\n`
+            + `  -H "X-App-Secret: ${as}"`;
+        }
+        if (lang === 'go') {
+          return `req, _ := http.NewRequest("GET", "${escapeStr(base)}/api/v1/previews/${escapeStr(id)}", nil)\n`
+            + `req.Header.Set("X-App-Key", "${escapeStr(ak)}")\n`
+            + `req.Header.Set("X-App-Secret", "${escapeStr(as)}")\n`
+            + `resp, err := http.DefaultClient.Do(req)`;
+        }
+        if (lang === 'python') {
+          return `resp = requests.get(\n`
+            + `    "${escapeStr(base)}/api/v1/previews/${escapeStr(id)}",\n`
+            + `    headers={"X-App-Key": "${escapeStr(ak)}", "X-App-Secret": "${escapeStr(as)}"},\n`
+            + `    timeout=10,\n`
+            + `)\nprint(resp.json())`;
+        }
+        if (lang === 'node') {
+          return `const resp = await fetch("${escapeStr(base)}/api/v1/previews/${escapeStr(id)}", {\n`
+            + `  headers: { "X-App-Key": "${escapeStr(ak)}", "X-App-Secret": "${escapeStr(as)}" },\n`
+            + `});\nconst task = await resp.json();`;
+        }
+        if (lang === 'php') {
+          return `$ch = curl_init('${escapeStr(base)}/api/v1/previews/${escapeStr(id)}');\n`
+            + `curl_setopt_array($ch, [\n`
+            + `    CURLOPT_RETURNTRANSFER => true,\n`
+            + `    CURLOPT_HTTPHEADER => ['X-App-Key: ${escapeStr(ak)}', 'X-App-Secret: ${escapeStr(as)}'],\n`
+            + `]);\n$task = json_decode(curl_exec($ch), true);`;
+        }
+        if (lang === 'csharp') {
+          return `using var req = new HttpRequestMessage(HttpMethod.Get, "${escapeStr(base)}/api/v1/previews/${escapeStr(id)}");\n`
+            + `req.Headers.Add("X-App-Key", "${escapeStr(ak)}");\n`
+            + `req.Headers.Add("X-App-Secret", "${escapeStr(as)}");\n`
+            + `using var resp = await http.SendAsync(req);\n`
+            + `var json = await resp.Content.ReadAsStringAsync();`;
+        }
+        return `HttpRequest req = HttpRequest.newBuilder()\n`
+          + `    .uri(URI.create("${escapeStr(base)}/api/v1/previews/${escapeStr(id)}"))\n`
+          + `    .header("X-App-Key", "${escapeStr(ak)}")\n`
+          + `    .header("X-App-Secret", "${escapeStr(as)}")\n`
+          + `    .GET()\n`
+          + `    .build();\n`
+          + `HttpResponse<String> resp = client.send(req, HttpResponse.BodyHandlers.ofString());`;
+      }
+
+      function generateEmbedCode(lang) {
+        const base = getBase();
+        const ak = displayAppKey();
+        const as = displayAppSecret();
+        const id = document.querySelector('#em-id').value.trim() || '{id}';
+        const wm = document.querySelector('#em-watermark').value.trim();
+        const bodyJSON = wm ? JSON.stringify({ watermark: wm }) : '';
+        if (lang === 'curl') {
+          return `curl -fsS -X POST "${base}/api/v1/previews/${id}/embed" \\\n`
+            + `  -H "X-App-Key: ${ak}" \\\n`
+            + `  -H "X-App-Secret: ${as}"`
+            + (wm ? ` \\\n  -H "Content-Type: application/json" \\\n  -d '${bodyJSON}'` : '');
+        }
+        if (lang === 'go') {
+          return (wm ? `body := strings.NewReader(\`${bodyJSON}\`)\n` : '')
+            + `req, _ := http.NewRequest("POST", "${escapeStr(base)}/api/v1/previews/${escapeStr(id)}/embed", ${wm ? 'body' : 'nil'})\n`
+            + `req.Header.Set("X-App-Key", "${escapeStr(ak)}")\n`
+            + `req.Header.Set("X-App-Secret", "${escapeStr(as)}")\n`
+            + (wm ? `req.Header.Set("Content-Type", "application/json")\n` : '')
+            + `resp, err := http.DefaultClient.Do(req)\n`
+            + `// 返回 {"url":"/preview/...?grant=pv1...","expires_at":"..."}`;
+        }
+        if (lang === 'python') {
+          return `resp = requests.post(\n`
+            + `    "${escapeStr(base)}/api/v1/previews/${escapeStr(id)}/embed",\n`
+            + `    headers={"X-App-Key": "${escapeStr(ak)}", "X-App-Secret": "${escapeStr(as)}"},\n`
+            + (wm ? `    json={"watermark": "${escapeStr(wm)}"},\n` : '')
+            + `    timeout=10,\n`
+            + `)\nfull_url = "${escapeStr(base)}" + resp.json()["url"]`;
+        }
+        if (lang === 'node') {
+          return `const resp = await fetch("${escapeStr(base)}/api/v1/previews/${escapeStr(id)}/embed", {\n`
+            + `  method: "POST",\n`
+            + `  headers: { "X-App-Key": "${escapeStr(ak)}", "X-App-Secret": "${escapeStr(as)}"${wm ? ', "Content-Type": "application/json"' : ''} },\n`
+            + (wm ? `  body: JSON.stringify({ watermark: "${escapeStr(wm)}" }),\n` : '')
+            + `});\nconst { url } = await resp.json();\nconst fullUrl = "${escapeStr(base)}" + url;`;
+        }
+        if (lang === 'php') {
+          return `$ch = curl_init('${escapeStr(base)}/api/v1/previews/${escapeStr(id)}/embed');\n`
+            + `curl_setopt_array($ch, [\n`
+            + `    CURLOPT_POST => true,\n`
+            + `    CURLOPT_RETURNTRANSFER => true,\n`
+            + `    CURLOPT_HTTPHEADER => ['X-App-Key: ${escapeStr(ak)}', 'X-App-Secret: ${escapeStr(as)}'${wm ? ", 'Content-Type: application/json'" : ''}],\n`
+            + (wm ? `    CURLOPT_POSTFIELDS => json_encode(['watermark' => '${escapeStr(wm)}'], JSON_UNESCAPED_UNICODE),\n` : '')
+            + `]);\n$fullUrl = '${escapeStr(base)}' . json_decode(curl_exec($ch), true)['url'];`;
+        }
+        if (lang === 'csharp') {
+          return `using var req = new HttpRequestMessage(HttpMethod.Post, "${escapeStr(base)}/api/v1/previews/${escapeStr(id)}/embed");\n`
+            + `req.Headers.Add("X-App-Key", "${escapeStr(ak)}");\n`
+            + `req.Headers.Add("X-App-Secret", "${escapeStr(as)}");\n`
+            + (wm ? `req.Content = new StringContent("${escapeStr(bodyJSON)}", Encoding.UTF8, "application/json");\n` : '')
+            + `using var resp = await http.SendAsync(req);\n`
+            + `var json = await resp.Content.ReadAsStringAsync();`;
+        }
+        return `HttpRequest req = HttpRequest.newBuilder()\n`
+          + `    .uri(URI.create("${escapeStr(base)}/api/v1/previews/${escapeStr(id)}/embed"))\n`
+          + `    .header("X-App-Key", "${escapeStr(ak)}")\n`
+          + `    .header("X-App-Secret", "${escapeStr(as)}")\n`
+          + (wm ? `    .header("Content-Type", "application/json")\n    .POST(HttpRequest.BodyPublishers.ofString("${escapeStr(bodyJSON)}"))\n` : `    .POST(HttpRequest.BodyPublishers.noBody())\n`)
+          + `    .build();\n`
+          + `HttpResponse<String> resp = client.send(req, HttpResponse.BodyHandlers.ofString());\n`
+          + `// 返回 {"url":"/preview/...?grant=pv1...","expires_at":"..."}`;
+      }
+
+      function generateSDKCode(lang) {
+        const base = escapeStr(getBase());
+        const ak = escapeStr(displayAppKey());
+        const as = escapeStr(displayAppSecret());
+        if (lang === 'go') {
+          return `package previewclient
+
+import (
+\t"bytes"
+\t"context"
+\t"encoding/json"
+\t"fmt"
+\t"io"
+\t"net/http"
+\t"strings"
+\t"time"
+)
+
+type Client struct {
+\tBaseURL   string
+\tAppKey    string
+\tAppSecret string
+\tHTTP      *http.Client
+}
+
+type PreviewResp struct {
+\tID         string \`json:"id"\`
+\tStatus     string \`json:"status"\`
+\tPreviewURL string \`json:"preview_url"\`
+\tExpiresAt  string \`json:"expires_at"\`
+}
+
+func New(baseURL, appKey, appSecret string) *Client {
+\treturn &Client{
+\t\tBaseURL:   strings.TrimRight(baseURL, "/"),
+\t\tAppKey:    appKey,
+\t\tAppSecret: appSecret,
+\t\tHTTP:      &http.Client{Timeout: 65 * time.Second},
+\t}
+}
+
+// CreateByURL 传源文件下载 URL，换取可直接打开或嵌入 iframe 的短时预览链接
+func (c *Client) CreateByURL(ctx context.Context, fileURL, filename, watermark string) (string, error) {
+\tpayload := map[string]any{"url": fileURL}
+\tif filename != "" {
+\t\tpayload["filename"] = filename
+\t}
+\tif watermark != "" {
+\t\tpayload["watermark"] = watermark
+\t}
+\tbody, _ := json.Marshal(payload)
+\treq, err := http.NewRequestWithContext(ctx, http.MethodPost, c.BaseURL+"/api/v1/previews/url", bytes.NewReader(body))
+\tif err != nil {
+\t\treturn "", err
+\t}
+\treq.Header.Set("X-App-Key", c.AppKey)
+\treq.Header.Set("X-App-Secret", c.AppSecret)
+\treq.Header.Set("Content-Type", "application/json")
+\tresp, err := c.HTTP.Do(req)
+\tif err != nil {
+\t\treturn "", err
+\t}
+\tdefer resp.Body.Close()
+\tif resp.StatusCode != http.StatusOK && resp.StatusCode != http.StatusAccepted {
+\t\traw, _ := io.ReadAll(resp.Body)
+\t\treturn "", fmt.Errorf("HTTP %d: %s", resp.StatusCode, raw)
+\t}
+\tvar out PreviewResp
+\tif err := json.NewDecoder(resp.Body).Decode(&out); err != nil {
+\t\treturn "", err
+\t}
+\treturn c.BaseURL + out.PreviewURL, nil
+}
+
+// 使用示例：
+// client := New("${base}", "${ak}", "${as}")
+// previewURL, err := client.CreateByURL(ctx, "https://files.example.com/contract.docx", "合同.docx", "内部资料")`;
+        }
+        if (lang === 'python') {
+          return `import requests
+
+
+class FilePreviewClient:
+    def __init__(self, base_url: str, app_key: str, app_secret: str):
+        self.base_url = base_url.rstrip("/")
+        self.headers = {"X-App-Key": app_key, "X-App-Secret": app_secret}
+
+    def create_by_url(self, file_url: str, filename: str = "", watermark: str = "") -> str:
+        """方式一（推荐）：传源文件下载 URL，返回可直接交给前端的短时预览链接"""
+        payload = {"url": file_url}
+        if filename:
+            payload["filename"] = filename
+        if watermark:
+            payload["watermark"] = watermark
+        resp = requests.post(
+            f"{self.base_url}/api/v1/previews/url",
+            headers=self.headers,
+            json=payload,
+            timeout=65,
+        )
+        resp.raise_for_status()
+        return self.base_url + resp.json()["preview_url"]
+
+    def upload_and_embed(self, file_path: str, filename: str) -> str:
+        """方式二：直接上传本地文件流并签发短时嵌入链接"""
+        with open(file_path, "rb") as f:
+            up = requests.post(
+                f"{self.base_url}/api/v1/previews",
+                headers=self.headers,
+                files={"file": (filename, f)},
+                timeout=60,
+            )
+        up.raise_for_status()
+        job_id = up.json()["id"]
+        em = requests.post(
+            f"{self.base_url}/api/v1/previews/{job_id}/embed",
+            headers=self.headers,
+            timeout=10,
+        )
+        em.raise_for_status()
+        return self.base_url + em.json()["url"]
+
+
+if __name__ == "__main__":
+    client = FilePreviewClient("${base}", "${ak}", "${as}")
+    print(client.create_by_url("https://files.example.com/contract.docx", "合同.docx", "内部资料"))`;
+        }
+        if (lang === 'node') {
+          return `import fs from "node:fs";
+import crypto from "node:crypto";
+
+export class FilePreviewClient {
+  constructor(baseUrl, appKey, appSecret) {
+    this.baseUrl = baseUrl.replace(/\\/+$/, "");
+    this.headers = { "X-App-Key": appKey, "X-App-Secret": appSecret };
+  }
+
+  /** 方式一（推荐）：通过源文件 URL 换取短时预览链接 */
+  async createByUrl(fileUrl, { filename, watermark, page } = {}) {
+    const body = { url: fileUrl };
+    if (filename) body.filename = filename;
+    if (watermark) body.watermark = watermark;
+    if (page) body.page = page;
+    const resp = await fetch(\`\${this.baseUrl}/api/v1/previews/url\`, {
+      method: "POST",
+      headers: { ...this.headers, "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    if (!resp.ok) throw new Error(\`HTTP \${resp.status}: \${await resp.text()}\`);
+    const data = await resp.json();
+    return this.baseUrl + data.preview_url;
+  }
+
+  /** 方式二：上传文件并签发短时嵌入链接 */
+  async uploadAndEmbed(filePath, filename) {
+    const form = new FormData();
+    form.append("file", new Blob([fs.readFileSync(filePath)]), filename);
+    const up = await fetch(\`\${this.baseUrl}/api/v1/previews\`, {
+      method: "POST",
+      headers: this.headers,
+      body: form,
+    });
+    if (!up.ok) throw new Error(\`HTTP \${up.status}: \${await up.text()}\`);
+    const { id } = await up.json();
+    const em = await fetch(\`\${this.baseUrl}/api/v1/previews/\${id}/embed\`, {
+      method: "POST",
+      headers: this.headers,
+    });
+    if (!em.ok) throw new Error(\`HTTP \${em.status}: \${await em.text()}\`);
+    const { url } = await em.json();
+    return this.baseUrl + url;
+  }
+
+  /** 可选：AES-ECB / PKCS#7 加密 URL（配合服务端 url_aes_key） */
+  static encryptUrlAes(plainUrl, aesKey) {
+    const bits = Buffer.byteLength(aesKey) * 8;
+    const cipher = crypto.createCipheriv(\`aes-\${bits}-ecb\`, Buffer.from(aesKey, "utf8"), null);
+    return Buffer.concat([cipher.update(plainUrl, "utf8"), cipher.final()]).toString("base64");
+  }
+}
+
+// 使用示例：
+// const client = new FilePreviewClient("${base}", "${ak}", "${as}");
+// const url = await client.createByUrl("https://files.example.com/contract.docx", { filename: "合同.docx", watermark: "内部资料" });`;
+        }
+        if (lang === 'php') {
+          return `<?php
+
+class FilePreviewClient
+{
+    private string $baseUrl;
+    private string $appKey;
+    private string $appSecret;
+
+    public function __construct(string $baseUrl, string $appKey, string $appSecret)
+    {
+        $this->baseUrl = rtrim($baseUrl, '/');
+        $this->appKey = $appKey;
+        $this->appSecret = $appSecret;
+    }
+
+    /** 方式一（推荐）：传源文件 URL，直接换取前端短时预览链接 */
+    public function createByUrl(string $fileUrl, string $filename = '', string $watermark = ''): string
+    {
+        $payload = ['url' => $fileUrl];
+        if ($filename !== '') $payload['filename'] = $filename;
+        if ($watermark !== '') $payload['watermark'] = $watermark;
+
+        $ch = curl_init($this->baseUrl . '/api/v1/previews/url');
+        curl_setopt_array($ch, [
+            CURLOPT_POST => true,
+            CURLOPT_RETURNTRANSFER => true,
+            CURLOPT_TIMEOUT => 65,
+            CURLOPT_HTTPHEADER => [
+                'X-App-Key: ' . $this->appKey,
+                'X-App-Secret: ' . $this->appSecret,
+                'Content-Type: application/json',
+            ],
+            CURLOPT_POSTFIELDS => json_encode($payload, JSON_UNESCAPED_UNICODE),
+        ]);
+        $raw = curl_exec($ch);
+        $code = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+        curl_close($ch);
+        if ($code !== 200 && $code !== 202) {
+            throw new RuntimeException("preview failed HTTP {$code}: {$raw}");
+        }
+        $data = json_decode($raw, true);
+        return $this->baseUrl . $data['preview_url'];
+    }
+
+    /** 可选：AES-ECB / PKCS#7 加密 URL */
+    public static function encryptUrlAes(string $plainUrl, string $aesKey): string
+    {
+        $algo = 'AES-' . (strlen($aesKey) * 8) . '-ECB';
+        return base64_encode(openssl_encrypt($plainUrl, $algo, $aesKey, OPENSSL_RAW_DATA));
+    }
+}
+
+// 使用示例：
+// $client = new FilePreviewClient('${base}', '${ak}', '${as}');
+// $previewUrl = $client->createByUrl('https://files.example.com/contract.docx', '合同.docx', '内部资料');`;
+        }
+        if (lang === 'csharp') {
+          return `using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+
+public sealed class FilePreviewClient
+{
+    private readonly string _baseUrl;
+    private readonly HttpClient _http;
+
+    public FilePreviewClient(string baseUrl, string appKey, string appSecret)
+    {
+        _baseUrl = baseUrl.TrimEnd('/');
+        _http = new HttpClient { Timeout = TimeSpan.FromSeconds(65) };
+        _http.DefaultRequestHeaders.Add("X-App-Key", appKey);
+        _http.DefaultRequestHeaders.Add("X-App-Secret", appSecret);
+    }
+
+    /// <summary>方式一（推荐）：传源文件 URL，换取可直接交给前端的短时预览链接</summary>
+    public async Task<string> CreateByUrlAsync(string fileUrl, string? filename = null, string? watermark = null)
+    {
+        var payload = new Dictionary<string, object> { ["url"] = fileUrl };
+        if (!string.IsNullOrEmpty(filename)) payload["filename"] = filename;
+        if (!string.IsNullOrEmpty(watermark)) payload["watermark"] = watermark;
+
+        using var content = new StringContent(JsonSerializer.Serialize(payload), Encoding.UTF8, "application/json");
+        using var resp = await _http.PostAsync($"{_baseUrl}/api/v1/previews/url", content);
+        resp.EnsureSuccessStatusCode();
+        using var doc = JsonDocument.Parse(await resp.Content.ReadAsStringAsync());
+        return _baseUrl + doc.RootElement.GetProperty("preview_url").GetString();
+    }
+
+    /// <summary>可选：AES-ECB / PKCS7 加密 URL</summary>
+    public static string EncryptUrlAes(string plainUrl, string aesKey)
+    {
+        using var aes = Aes.Create();
+        aes.Key = Encoding.UTF8.GetBytes(aesKey);
+        aes.Mode = CipherMode.ECB;
+        aes.Padding = PaddingMode.PKCS7;
+        using var enc = aes.CreateEncryptor();
+        var bytes = Encoding.UTF8.GetBytes(plainUrl);
+        return Convert.ToBase64String(enc.TransformFinalBlock(bytes, 0, bytes.Length));
+    }
+}
+
+// 使用示例：
+// var client = new FilePreviewClient("${base}", "${ak}", "${as}");
+// var previewUrl = await client.CreateByUrlAsync("https://files.example.com/contract.docx", "合同.docx", "内部资料");`;
+        }
+        return `import java.io.IOException;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
+import java.time.Duration;
+import java.util.Base64;
+import javax.crypto.Cipher;
+import javax.crypto.spec.SecretKeySpec;
+
+/**
+ * 文件预览服务 Java 11+ 客户端示例（零额外依赖）
+ * 使用企业专属 AppKey + AppSecret 鉴权，解析返回 JSON 的 preview_url 或 url 字段拼接 baseUrl 交给前端即可。
+ */
+public class FilePreviewClient {
+    private final String baseUrl;
+    private final String appKey;
+    private final String appSecret;
+    private final HttpClient http;
+
+    public FilePreviewClient(String baseUrl, String appKey, String appSecret) {
+        this.baseUrl = baseUrl.replaceAll("/+$", "");
+        this.appKey = appKey;
+        this.appSecret = appSecret;
+        this.http = HttpClient.newBuilder()
+                .connectTimeout(Duration.ofSeconds(10))
+                .build();
+    }
+
+    /** 方式一（推荐）：传源文件下载 URL，直接换取前端可用的短时预览链接（JSON 含 preview_url 与 expires_at） */
+    public String createPreviewByUrl(String fileUrl, String filename, String watermark)
+            throws IOException, InterruptedException {
+        StringBuilder json = new StringBuilder("{");
+        json.append("\\"url\\":\\"").append(escapeJson(fileUrl)).append("\\"");
+        if (filename != null && !filename.isEmpty()) {
+            json.append(",\\"filename\\":\\"").append(escapeJson(filename)).append("\\"");
+        }
+        if (watermark != null && !watermark.isEmpty()) {
+            json.append(",\\"watermark\\":\\"").append(escapeJson(watermark)).append("\\"");
+        }
+        json.append("}");
+
+        HttpRequest req = HttpRequest.newBuilder()
+                .uri(URI.create(baseUrl + "/api/v1/previews/url"))
+                .timeout(Duration.ofSeconds(65))
+                .header("X-App-Key", appKey)
+                .header("X-App-Secret", appSecret)
+                .header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString(json.toString(), StandardCharsets.UTF_8))
+                .build();
+        HttpResponse<String> resp = http.send(req, HttpResponse.BodyHandlers.ofString());
+        if (resp.statusCode() != 200 && resp.statusCode() != 202) {
+            throw new IOException("preview failed HTTP " + resp.statusCode() + ": " + resp.body());
+        }
+        return resp.body(); // 解析 preview_url 后拼接 baseUrl + preview_url 返回前端
+    }
+
+    /** 查询任务状态 */
+    public String getPreviewStatus(String jobId) throws IOException, InterruptedException {
+        HttpRequest req = HttpRequest.newBuilder()
+                .uri(URI.create(baseUrl + "/api/v1/previews/" + jobId))
+                .timeout(Duration.ofSeconds(10))
+                .header("X-App-Key", appKey)
+                .header("X-App-Secret", appSecret)
+                .GET()
+                .build();
+        return http.send(req, HttpResponse.BodyHandlers.ofString()).body();
+    }
+
+    /** 为已上传任务签发短时嵌入链接（返回 JSON 含 url 与 expires_at） */
+    public String issueEmbedUrl(String jobId) throws IOException, InterruptedException {
+        HttpRequest req = HttpRequest.newBuilder()
+                .uri(URI.create(baseUrl + "/api/v1/previews/" + jobId + "/embed"))
+                .timeout(Duration.ofSeconds(10))
+                .header("X-App-Key", appKey)
+                .header("X-App-Secret", appSecret)
+                .POST(HttpRequest.BodyPublishers.noBody())
+                .build();
+        HttpResponse<String> resp = http.send(req, HttpResponse.BodyHandlers.ofString());
+        if (resp.statusCode() != 200) {
+            throw new IOException("embed failed HTTP " + resp.statusCode() + ": " + resp.body());
+        }
+        return resp.body();
+    }
+
+    /** 可选：AES-ECB / PKCS5Padding 加密文件 URL（与服务端 url_aes_key 配合使用） */
+    public static String encryptUrlAes(String plainUrl, String aesKey) throws Exception {
+        Cipher cipher = Cipher.getInstance("AES/ECB/PKCS5Padding");
+        cipher.init(Cipher.ENCRYPT_MODE, new SecretKeySpec(aesKey.getBytes(StandardCharsets.UTF_8), "AES"));
+        byte[] encrypted = cipher.doFinal(plainUrl.getBytes(StandardCharsets.UTF_8));
+        return Base64.getEncoder().encodeToString(encrypted);
+    }
+
+    private static String escapeJson(String s) {
+        return s.replace("\\\\", "\\\\\\\\").replace("\\"", "\\\\\\"").replace("\\n", "\\\\n");
+    }
+
+    public static void main(String[] args) throws Exception {
+        FilePreviewClient client = new FilePreviewClient("${base}", "${ak}", "${as}");
+        System.out.println(client.createPreviewByUrl("https://files.example.com/contract.docx", "合同.docx", "内部资料"));
+    }
+}`;
+      }
+
+      function refreshAllSnippets() {
+        document.querySelector('#code-url').textContent = generateURLCode(activeLang.url);
+        document.querySelector('#code-upload').textContent = generateUploadCode(activeLang.upload);
+        document.querySelector('#code-status').textContent = generateStatusCode(activeLang.status);
+        document.querySelector('#code-embed').textContent = generateEmbedCode(activeLang.embed);
+        document.querySelector('#code-sdk').textContent = generateSDKCode(activeLang.sdk);
+      }
+
+      document.querySelectorAll('.code-block[data-code-group]').forEach(block => {
+        const group = block.dataset.codeGroup;
+        const tabs = block.querySelectorAll('.code-tab');
+        tabs.forEach(tab => {
+          tab.addEventListener('click', () => {
+            tabs.forEach(t => t.setAttribute('aria-selected', String(t === tab)));
+            activeLang[group] = tab.dataset.lang;
+            refreshAllSnippets();
+          });
+        });
+        const copyBtn = block.querySelector('.copy-code-btn');
+        const pre = block.querySelector('.code-pre');
+        if (copyBtn && pre) {
+          copyBtn.addEventListener('click', () => void copyText(pre.textContent, copyBtn));
+        }
+      });
+
+      for (const id of ['u-url', 'u-filename', 'u-watermark', 'u-page', 'u-highlight', 'u-password', 'u-enc', 'u-mode', 'u-force', 'u-pwcache', 'st-id', 'em-id', 'em-watermark']) {
+        const el = document.getElementById(id);
+        if (el) {
+          el.addEventListener('input', refreshAllSnippets);
+          el.addEventListener('change', refreshAllSnippets);
+        }
+      }
+
+      const ERROR_ROWS = [
+        ['authorization_required', '401', '缺少有效的 X-App-Key / X-App-Secret（或 Basic 鉴权 / 短时凭证 grant）'],
+        ['preview_not_found', '404', '任务不存在、跨企业范围访问，或短时凭证 grant 已过期'],
+        ['invalid_source_request', '400', '请求 JSON 格式有误、含未知字段，或 page/水印等参数超范围'],
+        ['invalid_source_url', '400', '文件 URL 格式非法、Base64/AES 解密失败或协议非 http/https/ftp'],
+        ['invalid_source_filename', '400', '无法从参数、Content-Disposition 或 URL 识别合法文件名，请传入 filename'],
+        ['source_host_forbidden', '403', '防 SSRF 拦截：目标主机未在服务端 source_hosts 白名单中（或为私网/回环地址）'],
+        ['source_download_failed', '502', '拉取源文件失败，响应中 source_status 会给出源站实际 HTTP 状态码'],
+        ['source_download_timeout', '504', '下载源文件超时，请检查源站网络或文件大小'],
+        ['unsupported_format', '415', '文件扩展名不在支持列表中'],
+        ['upload_too_large', '413', '上传或下载的源文件超过服务端 PREVIEW_MAX_UPLOAD_MIB 限制'],
+        ['empty_file', '400', '上传或下载的文件内容为空（0 字节）'],
+        ['file_password_invalid', '400 / failed', '文件已加密且密码缺失/错误，或加密方式暂不支持（如旧版二进制加密 Office）'],
+        ['uploads_busy', '503', '当前并发上传/下载请求已满，请按 Retry-After 稍后重试'],
+        ['queue_full', '503', '转换等待队列已满，请按 Retry-After 稍后重试'],
+        ['artifact_not_ready', '409', '任务仍在等待或转换中，产物尚未就绪'],
+        ['artifact_unavailable', '409 / failed', '缓存产物已被清理或不可用，请重新提交'],
+        ['invalid_input', 'failed', '文件内容与扩展名不匹配、容器结构损坏或未通过安全校验'],
+        ['conversion_failed', 'failed', '文档转换或解析失败'],
+        ['converter_unavailable', 'failed', '服务端 LibreOffice 转换组件不可用'],
+        ['conversion_timeout', 'failed', '单次文档转换超时（超出 PREVIEW_CONVERSION_SECONDS）'],
+        ['spreadsheet_too_large', 'failed', '表格超出预览上限（16 MiB 产物 / 50 万单元格 / 20 万行）'],
+        ['archive_encrypted', '400 / failed', '压缩包已加密，暂不支持在线预览'],
+        ['archive_unsafe_path', '400 / failed', '压缩包内包含路径穿越或非法符号链接，已拦截'],
+        ['archive_too_large', '413 / failed', '压缩包条目数或解压体积超出安全上限'],
+        ['archive_too_deep', '400 / failed', '压缩包目录层级或嵌套深度超过限制（最多 3 层）'],
+        ['archive_entry_not_found', '404', '压缩包中未找到指定路径子文件或附件'],
+        ['archive_entry_unsupported', '415', '压缩包内选中的子文件格式暂不支持预览'],
+        ['database_unavailable', '503', '/healthz 探测失败，SQLite 数据库异常'],
+      ];
+
+      const errTbody = document.querySelector('#err-tbody');
+      const errFilter = document.querySelector('#err-filter');
+      function renderErrors(q = '') {
+        errTbody.replaceChildren();
+        const needle = q.trim().toLowerCase();
+        for (const [code, status, desc] of ERROR_ROWS) {
+          if (needle && !code.toLowerCase().includes(needle) && !status.toLowerCase().includes(needle) && !desc.toLowerCase().includes(needle)) {
+            continue;
+          }
+          const tr = document.createElement('tr');
+          const td1 = document.createElement('td');
+          const c = document.createElement('code');
+          c.textContent = code;
+          td1.append(c);
+          const td2 = document.createElement('td');
+          td2.className = 'mono';
+          td2.textContent = status;
+          const td3 = document.createElement('td');
+          td3.textContent = desc;
+          tr.append(td1, td2, td3);
+          errTbody.append(tr);
+        }
+      }
+      errFilter.addEventListener('input', () => renderErrors(errFilter.value));
+
+      if (onlineDocsLink) onlineDocsLink.href = `${getBase()}/docs`;
+      renderErrors();
+      refreshAllSnippets();
+      if (!isFileProtocol) void pingHealth();
+    })();
+  </script>
+</body>
+</html>

@@ -77,10 +77,10 @@ def make_docx(path: Path) -> None:
     doc = """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
   <w:body>
-    <w:p><w:r><w:rPr><w:b/><w:sz w:val="36"/></w:rPr><w:t>mashu 企业文档在线预览服务说明</w:t></w:r></w:p>
+    <w:p><w:r><w:rPr><w:b/><w:sz w:val="36"/></w:rPr><w:t>mashu-filepreview 在线文档预览说明</w:t></w:r></w:p>
     <w:p><w:r><w:t>本文件为在线演示 Word (.docx) 样本，经由服务端 LibreOffice 无头转换并校验后提供高清矢量 PDF 或逐页图片流预览。</w:t></w:r></w:p>
     <w:p><w:r><w:b/><w:t>一、核心特性</w:t></w:r></w:p>
-    <w:p><w:r><w:t>1. 支持 100+ 办公、版式、工程图纸、压缩包、流程图与音视频格式，同源零外链渲染。</w:t></w:r></w:p>
+    <w:p><w:r><w:t>1. 基于 MIT 协议开源，支持 60+ 办公、版式、工程图纸、压缩包、流程图与音视频格式，同源零外链渲染。</w:t></w:r></w:p>
     <w:p><w:t></w:t><w:r><w:t>2. 支持 HMAC 签名的防泄密权限控制（下载/打印/复制）、多行动态时间戳水印与 iframe postMessage 双向通信。</w:t></w:r></w:p>
     <w:p><w:r><w:t>3. 支持加密 PDF / OOXML / 压缩包前端交互式输密解锁，密码仅在内存单次使用不落盘。</w:t></w:r></w:p>
     <w:sectPr><w:pgSz w:w="11906" w:h="16838"/></w:sectPr>
@@ -261,7 +261,7 @@ def make_ofd(path: Path) -> None:
       </ofd:TextObject>
       <ofd:TextObject ID="6" Boundary="24 62 160 10" Font="1" Size="4.2">
         <ofd:FillColor Value="51 65 85"/>
-        <ofd:TextCode X="0" Y="6">服务项目：mashu 企业级在线文档预览授权（年度版）</ofd:TextCode>
+        <ofd:TextCode X="0" Y="6">服务项目：mashu-filepreview 开源在线文档预览引擎（MIT License）</ofd:TextCode>
       </ofd:TextObject>
       <ofd:TextObject ID="7" Boundary="24 80 160 10" Font="1" Size="4.2">
         <ofd:FillColor Value="22 101 52"/>
@@ -318,7 +318,7 @@ def make_xmind(path: Path) -> None:
                     "attached": [
                         {
                             "id": "n1",
-                            "title": "100+ 格式支持",
+                            "title": "60+ 格式支持",
                             "children": {
                                 "attached": [
                                     {"id": "n1a", "title": "Office / WPS / 表格网格"},
@@ -329,7 +329,7 @@ def make_xmind(path: Path) -> None:
                         },
                         {
                             "id": "n2",
-                            "title": "企业防泄密",
+                            "title": "安全防泄密",
                             "children": {
                                 "attached": [
                                     {"id": "n2a", "title": "HMAC 签名下载/打印/复制权限"},
@@ -365,9 +365,9 @@ def make_archive(path: Path) -> None:
 
 
 def make_markdown(path: Path) -> None:
-    md = """# mashu 企业级多格式在线文档预览
+    md = """# mashu-filepreview 开源多格式在线文档预览
 
-> 零插件、同源安全渲染、支持防泄密水印与权限控制的自托管文档预览服务。
+> 基于 MIT 协议开源（[GitHub](https://github.com/superhao1126/mashu-filepreview)）· 零插件、同源安全渲染、支持防泄密水印与权限控制的自托管文档预览服务。
 
 ## 亮点功能
 

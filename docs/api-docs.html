@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>文件预览服务 · 在线调试台</title>
+  <title>mashu-filepreview · 在线调试台</title>
   <style>
     :root {
       --bg: #f5f7fb;
@@ -76,6 +76,15 @@
     }
     .brand strong { font-size: 1rem; letter-spacing: .02em; }
     .brand span { font-size: .76rem; color: #9db2d6; padding: 2px 8px; border: 1px solid #2b426b; border-radius: 999px; }
+    .brand-link {
+      font-size: .78rem;
+      color: #c5d6f3;
+      text-decoration: none;
+      padding: 3px 8px;
+      border-radius: 6px;
+      transition: background .15s, color .15s;
+    }
+    .brand-link:hover { background: rgba(255,255,255,.1); color: #fff; }
 
     .config-bar {
       display: flex;
@@ -536,8 +545,11 @@
     <div class="topbar-inner">
       <div class="brand">
         <span class="brand-dot" aria-hidden="true"></span>
-        <strong>文件预览服务</strong>
+        <strong>mashu-filepreview</strong>
         <span>在线调试台</span>
+        <a class="brand-link" href="/">首页</a>
+        <a class="brand-link" href="/integrated">接入说明</a>
+        <a class="brand-link" href="https://github.com/superhao1126/mashu-filepreview" target="_blank" rel="noopener noreferrer">GitHub ↗</a>
       </div>
       <div class="config-bar">
         <div class="cfg-field">
@@ -550,7 +562,7 @@
         </div>
         <div class="cfg-field">
           <label for="cfg-app-secret">AppSecret</label>
-          <input id="cfg-app-secret" class="secret-input" type="password" placeholder="粘贴 64 位 AppSecret" autocomplete="off">
+          <input id="cfg-app-secret" class="secret-input" type="password" placeholder="填入服务端配置的 AppSecret" autocomplete="off">
           <button id="toggle-secret" class="top-btn ghost" type="button" title="显示或隐藏密钥">显示</button>
         </div>
         <button id="btn-ping" class="top-btn" type="button">测试连通性</button>
@@ -581,6 +593,7 @@
         <a class="nav-link" href="#api-embed"><span class="method method-post">POST</span>签发短时嵌入链接</a>
         <a class="nav-link" href="#api-entry"><span class="method method-post">POST</span>压缩包/邮件子文件预览</a>
         <a class="nav-link" href="#api-artifact"><span class="method method-get">GET</span>读取就绪产物</a>
+        <a class="nav-link" href="#api-unlock-cache"><span class="method method-post">POST</span>输密解锁 / 视图 / 缓存</a>
       </div>
       <div class="nav-group">
         <div class="nav-group-title">运维与健康检查</div>
@@ -597,8 +610,8 @@
     <main class="main">
       <!-- Overview -->
       <section id="overview" class="section-card">
-        <h1>文件预览服务 · 在线调试台</h1>
-        <p class="lead">支持 Office / WPS / ODF / PDF / OFD / 表格网格 / 图片 / 文本源码 / 压缩包 / 邮件 / 思维导图 / 流程图 / EPUB / 音视频统一在线预览。修改顶部「服务地址」「AppKey」「AppSecret」后，所有在线调用按钮及下方多语言代码（Java / Spring / Go / Python / Node.js / PHP / C# / cURL）实时同步更新。</p>
+        <h1>mashu-filepreview · 在线调试台</h1>
+        <p class="lead">支持 Office / WPS / ODF / PDF / OFD / 表格网格 / CAD（DXF/DWG）/ 图片 / 文本源码 / 压缩包 / 邮件 / 思维导图 / 流程图 / EPUB / 音视频等 60+ 格式统一在线预览，内置防泄密水印权限、逐页图片流、交互式输密与 iframe 双向通信。修改顶部「服务地址」「AppKey」「AppSecret」后，所有在线调用按钮及下方多语言代码（Java / Spring / Go / Python / Node.js / PHP / C# / cURL）实时同步更新。</p>
 
         <div class="mode-grid">
           <div class="mode-box">
@@ -956,6 +969,15 @@
           <span class="auth-tag">仅限 X-App-Key + X-App-Secret</span>
         </h2>
         <p class="lead">主动缓存失效与磁盘清理：<code>DELETE /api/v1/previews/{id}</code> 原子删除当前租户下的单条任务及产物/归档源/临时源文件，原 <code>preview_url</code> 立即返回 <code>404</code>；<code>POST /api/v1/cache/purge</code> 可传入可选 <code>{"olderThanSeconds":3600,"includeFailed":true}</code> 批量回收当前租户已就绪/失败缓存，不影响转换中的任务。</p>
+
+        <h2 style="margin-top:16px">
+          <span class="method method-post">POST</span>
+          <span class="endpoint-path">/api/v1/previews/{id}/mode</span>
+          <span class="method method-get">GET</span>
+          <span class="endpoint-path">/api/v1/previews/{id}/pages/{page}</span>
+          <span class="auth-tag">X-App-Key/Secret 或 Grant</span>
+        </h2>
+        <p class="lead"><code>POST /api/v1/previews/{id}/mode</code> 传入 <code>{"mode":"pdf"}</code> 或 <code>{"mode":"grid"}</code> 在电子表格「网格视图 ↔ 原样 PDF 视图」间切换并继承水印与剩余有效期（图片流模式禁止切出，返回 <code>403</code>）；<code>GET /api/v1/previews/{id}/pages/{page}</code> 按页流式读取图片流模式的单页 JPEG/PNG 图像（页码从 1 开始）。</p>
       </section>
 
       <!-- 7. Stats & Metrics -->
@@ -1021,14 +1043,15 @@
           <table>
             <thead><tr><th>类别</th><th>扩展名</th><th>预览方式</th></tr></thead>
             <tbody>
-              <tr><td>Office / WPS / ODF 文档与演示</td><td><code>.doc</code> <code>.dot</code> <code>.docx</code> <code>.docm</code> <code>.dotx</code> <code>.ppt</code> <code>.pot</code> <code>.pptx</code> <code>.pptm</code> <code>.potx</code> <code>.wps</code> <code>.wpt</code> <code>.dps</code> <code>.dpt</code> <code>.odt</code> <code>.odp</code> <code>.ott</code> <code>.otp</code> <code>.fodt</code> <code>.fodp</code> <code>.rtf</code> <code>.wmf</code> <code>.emf</code></td><td>内置 LibreOffice 禁用宏转 PDF，同源 PDF.js 分页渲染（含目录大纲、缩略图、全文搜索、旋转）</td></tr>
-              <tr><td>电子表格</td><td><code>.xlsx</code> <code>.xlsm</code> <code>.xltx</code> <code>.xls</code> <code>.xlt</code> <code>.et</code> <code>.ett</code> <code>.ods</code> <code>.ots</code> <code>.fods</code> <code>.csv</code> <code>.tsv</code></td><td>只读网格，支持合并单元格、冻结窗格/一键冻结首行、单元格详情复制与表内搜索</td></tr>
-              <tr><td>版式文档</td><td><code>.pdf</code> <code>.ofd</code></td><td>PDF 由 PDF.js 渲染；GB/T 33190 OFD 纯 Go 解析为矢量 SVG（含签章印章）</td></tr>
+              <tr><td>Office / WPS / ODF 文档与演示</td><td><code>.doc</code> <code>.dot</code> <code>.docx</code> <code>.docm</code> <code>.dotx</code> <code>.ppt</code> <code>.pot</code> <code>.pptx</code> <code>.pptm</code> <code>.potx</code> <code>.wps</code> <code>.wpt</code> <code>.dps</code> <code>.dpt</code> <code>.odt</code> <code>.odp</code> <code>.ott</code> <code>.otp</code> <code>.fodt</code> <code>.fodp</code> <code>.rtf</code> <code>.wmf</code> <code>.emf</code></td><td>内置 LibreOffice 禁用宏转 PDF，同源 PDF.js 分页渲染（含目录大纲、缩略图、全文搜索、旋转）；支持 <code>officePreviewType=image</code> 逐页图片流模式</td></tr>
+              <tr><td>电子表格</td><td><code>.xlsx</code> <code>.xlsm</code> <code>.xltx</code> <code>.xls</code> <code>.xlt</code> <code>.et</code> <code>.ett</code> <code>.ods</code> <code>.ots</code> <code>.fods</code> <code>.csv</code> <code>.tsv</code></td><td>默认只读网格（合并单元格、冻结窗格、单元格复制与表内搜索），支持一键切换原样 PDF 视图或图片流模式</td></tr>
+              <tr><td>版式文档</td><td><code>.pdf</code> <code>.ofd</code></td><td>PDF 由 PDF.js 渲染（支持自动线性化分片加载、批注与逐页图片流）；GB/T 33190 OFD 纯 Go 解析为矢量 SVG（含签章印章）</td></tr>
               <tr><td>图片</td><td><code>.jpg</code> <code>.jpeg</code> <code>.png</code> <code>.gif</code> <code>.webp</code> <code>.bmp</code> <code>.tif</code> <code>.tiff</code> <code>.ico</code> <code>.tga</code> <code>.svg</code></td><td>滚轮缩放、拖拽平移、双击 1:1、旋转镜像；多页 TIFF 翻页；SVG 安全净化渲染</td></tr>
               <tr><td>文本、配置与源码</td><td><code>.txt</code> <code>.log</code> <code>.md</code> <code>.json</code> <code>.xml</code> <code>.yaml</code> <code>.yml</code> <code>.ini</code> <code>.conf</code> <code>.properties</code> <code>.toml</code> <code>.sql</code> 及 20+ 常见编程语言源码</td><td>自动识别 UTF-8/UTF-16/GB18030，支持高亮/Markdown 渲染/JSON 格式化、页内搜索、换行与复制</td></tr>
-              <tr><td>压缩包</td><td><code>.zip</code> <code>.jar</code> <code>.tar</code> <code>.gz</code> <code>.gzip</code> <code>.tgz</code> <code>.7z</code> <code>.rar</code></td><td>目录树浏览、搜索过滤、子文件同权限在线预览（防 Zip Slip 与解压炸弹）</td></tr>
+              <tr><td>压缩包</td><td><code>.zip</code> <code>.jar</code> <code>.tar</code> <code>.gz</code> <code>.gzip</code> <code>.tgz</code> <code>.7z</code> <code>.rar</code></td><td>目录树浏览、搜索过滤、加密压缩包（ZIP/7z/RAR）解密及子文件同权限在线预览（防 Zip Slip 与解压炸弹）</td></tr>
               <tr><td>邮件</td><td><code>.eml</code> <code>.msg</code></td><td>解析邮件头、安全 HTML 正文、CID 内联图及附件在线预览</td></tr>
               <tr><td>导图 / 流程图 / 电子书</td><td><code>.xmind</code> <code>.drawio</code> <code>.bpmn</code> <code>.epub</code></td><td>矢量 SVG 交互画布 / 章节目录与安全富文本阅读</td></tr>
+              <tr><td>CAD 图纸</td><td><code>.dxf</code> <code>.dwg</code></td><td><code>.dxf</code> 纯 Go 原生矢量解析 + 60fps Canvas 图层交互渲染；<code>.dwg</code> 自动探测 <code>dwg2dxf</code>（LibreDWG）或 <code>ODAFileConverter</code> 转换复用同一引擎</td></tr>
               <tr><td>音视频</td><td><code>.mp3</code> <code>.wav</code> <code>.m4a</code> <code>.mp4</code> <code>.webm</code></td><td>容器校验后原生播放，支持 HTTP Range（206）分段拖动、倍速与画中画</td></tr>
             </tbody>
           </table>
@@ -2112,7 +2135,7 @@ import javax.crypto.spec.SecretKeySpec;
 
 /**
  * 文件预览服务 Java 11+ 客户端示例（零额外依赖）
- * 使用企业专属 AppKey + AppSecret 鉴权，解析返回 JSON 的 preview_url 或 url 字段拼接 baseUrl 交给前端即可。
+ * 使用服务端配置的 AppKey + AppSecret 鉴权，解析返回 JSON 的 preview_url 或 url 字段拼接 baseUrl 交给前端即可。
  */
 public class FilePreviewClient {
     private final String baseUrl;
@@ -2239,7 +2262,7 @@ public class FilePreviewClient {
 
       const ERROR_ROWS = [
         ['authorization_required', '401', '缺少有效的 X-App-Key / X-App-Secret（或 Basic 鉴权 / 短时凭证 grant）'],
-        ['preview_not_found', '404', '任务不存在、跨企业范围访问，或短时凭证 grant 已过期'],
+        ['preview_not_found', '404', '任务不存在、跨应用/租户范围访问，或短时凭证 grant 已过期'],
         ['invalid_source_request', '400', '请求 JSON 格式有误、含未知字段，或 page/水印等参数超范围'],
         ['invalid_source_url', '400', '文件 URL 格式非法、Base64/AES 解密失败或协议非 http/https/ftp'],
         ['invalid_source_filename', '400', '无法从参数、Content-Disposition 或 URL 识别合法文件名，请传入 filename'],
@@ -2259,7 +2282,12 @@ public class FilePreviewClient {
         ['converter_unavailable', 'failed', '服务端 LibreOffice 转换组件不可用'],
         ['conversion_timeout', 'failed', '单次文档转换超时（超出 PREVIEW_CONVERSION_SECONDS）'],
         ['spreadsheet_too_large', 'failed', '表格超出预览上限（16 MiB 产物 / 50 万单元格 / 20 万行）'],
-        ['archive_encrypted', '400 / failed', '压缩包已加密，暂不支持在线预览'],
+        ['pdf_encrypted', 'failed (unlockable)', 'PDF 已加密且未提供密码；可通过 filePassword 参数或调用 POST /api/v1/previews/{id}/unlock 交互式输密解锁'],
+        ['office_encrypted', 'failed (unlockable)', 'OOXML 文档（DOCX/XLSX/PPTX 等）已加密且未提供密码；支持 filePassword 或 /unlock 交互式输密解锁'],
+        ['archive_encrypted', 'failed (unlockable)', '压缩包（ZIP/7z/RAR）已加密且未提供有效密码；支持 filePassword 或 /unlock 交互式输密解锁'],
+        ['unlock_rate_limited', '429', '单任务交互式输密连续失败次数过多（5 次），请按 Retry-After 冷却后重试'],
+        ['download_not_allowed', '403', '当前短时凭证未授权下载（allowDownload=false 或处于图片流模式）'],
+        ['mode_switch_forbidden', '403', '当前任务处于逐页图片流模式，服务端禁止切换回原 PDF 视图'],
         ['archive_unsafe_path', '400 / failed', '压缩包内包含路径穿越或非法符号链接，已拦截'],
         ['archive_too_large', '413 / failed', '压缩包条目数或解压体积超出安全上限'],
         ['archive_too_deep', '400 / failed', '压缩包目录层级或嵌套深度超过限制（最多 3 层）'],
